@@ -1,6 +1,7 @@
 # rdantic 0.3.3
 
 * Rewrote the README, vignettes and function documentation to be shorter and example-driven.
+* `fn_body()` returns the expression you wrote as the body of a typed function. `body()` returns the code that does the checking.
 
 # rdantic 0.3.2
 

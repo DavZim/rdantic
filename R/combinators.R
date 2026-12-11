@@ -1,42 +1,41 @@
-#' Fix a type's length, or add a constraint
+#' Set a type's length or add a constraint
 #'
-#' `T[n]` is `T` with exactly `n` elements. `T[expr]`, where `expr` mentions
-#' `.`, is `T` restricted to values for which the predicate holds elementwise.
-#' The two chain in any order, and the source text of the predicate becomes
-#' part of the type's name, so an error states the rule that was broken.
-#'
-#' `T[1]` is the most useful type in R: most recycling bugs are a vector
-#' arriving where one value was meant.
+#' Use `T[n]` for exactly `n` values and `T[expr]` for a predicate on `.`.
 #'
 #' @param x A type.
-#' @param i A length, or an expression in `.`.
+#' @param i A length or an expression using `.`.
 #' @return A type.
 #' @export
 #' @examples
 #' int[1](3)
 #' try(int[1](c(3, 4)))
-#'
 #' num[. > 0](c(1, 2))
 #' try(num[. > 0](c(1, -2)))
 #'
-#' small <- int[1][0 < . & . < 10]
-#' small
-#' small(7)
-#' try(small(70))
+#' # `.` is the whole vector, so length(.) limits the length to a range
+#' num[length(.) <= 3](c(1, 2))
+#' try(num[length(.) <= 3](1:4))
 #'
-#' chr[1][nchar(.) <= 3]("abc")
+#' # conditions combine with & and |, and must hold for every element
+#' num[. > 0 & . < 10](c(1, 9))
+#' try(num[. > 0 & . < 10](c(1, 11)))
+#'
+#' # | accepts values that meet either condition
+#' num[. < 0 | . > 10](c(-1, 11))
+#' try(num[. < 0 | . > 10](c(-1, 5)))
+#'
+#' # chain a length and a rule, in any order
+#' num[2][.^2 < 20](c(1, 4))
+#' try(num[2][.^2 < 20](c(1, 5)))
+#' try(num[2][.^2 < 20](1))
 `[.type` <- function(x, i) {
   e <- substitute(i)
   if (!("." %in% all.names(e))) .sized(x, eval(e, parent.frame())) else
     .refined(x, e, parent.frame())
 }
 
-#' Fix the length of a type
-#'
-#' @param t A type.
-#' @param n The required length.
-#' @return A type.
-#' @keywords internal
+#' Set the required length of a type.
+#' @noRd
 #' @examples
 #' rdantic:::.sized(int, 2)(c(1, 2))
 .sized <- function(t, n) {
@@ -66,13 +65,8 @@
   )
 }
 
-#' Restrict a type with a predicate
-#'
-#' @param t A type.
-#' @param expr An unevaluated expression in `.`.
-#' @param env The environment the expression is evaluated in.
-#' @return A type.
-#' @keywords internal
+#' Restrict a type with a predicate.
+#' @noRd
 #' @examples
 #' rdantic:::.refined(int, quote(. > 0), environment())(c(1, 2))
 .refined <- function(t, expr, env) {
@@ -95,12 +89,8 @@
   )
 }
 
-#' Say which elements failed a predicate
-#'
-#' @param hit The predicate's result.
-#' @param value The validated value.
-#' @return A one-line hint, or `NULL`.
-#' @keywords internal
+#' Find which values failed a predicate.
+#' @noRd
 #' @examples
 #' rdantic:::.refine_hint(c(TRUE, FALSE, FALSE), c(1, -2, -3))
 .refine_hint <- function(hit, value) {
@@ -117,34 +107,27 @@
   )
 }
 
-#' Union of two types
+#' Combine two types
 #'
-#' `A | B` accepts either. `T | NULL` is the idiom for an optional value.
-#' Every other operator is an error, so a typo cannot silently produce
-#' something that is not a type.
+#' `A | B` accepts values matching either type.
+#' Use `T | NULL` for nullable values.
 #'
-#' @param e1,e2 Types, or anything [as_type()] accepts.
+#' @param e1,e2 Types or values accepted by [as_type()].
 #' @return A type.
 #' @export
 #' @examples
 #' either <- int[1] | chr[1]
-#' either(7)
 #' either("seven")
 #' try(either(TRUE))
-#'
 #' (int[1] | NULL)(NULL)
-#' try(int[1] + chr[1])
 Ops.type <- function(e1, e2) {
   if (.Generic != "|")
     stop("operator `", .Generic, "` is not defined for types")
   .union(as_type(e1), as_type(e2))
 }
 
-#' The alternatives of a type
-#'
-#' @param t A type.
-#' @return A list of types: the union's members, or `t` itself.
-#' @keywords internal
+#' Get the members of a union type.
+#' @noRd
 #' @examples
 #' length(rdantic:::.members(int | chr | NULL))
 .members <- function(t) {
@@ -152,16 +135,8 @@ Ops.type <- function(e1, e2) {
   if (is.null(m)) list(t) else m
 }
 
-#' Combine types into a union
-#'
-#' Unions flatten, so `A | B | C` has three members rather than a nested pair,
-#' and a default written on either side belongs to the whole union -- which is
-#' what makes `int[1] | NULL %default% NULL` mean what it looks like despite
-#' `%op%` binding tighter than `|`.
-#'
-#' @param a,b Types.
-#' @return A type.
-#' @keywords internal
+#' Combine two types into a union.
+#' @noRd
 #' @examples
 #' rdantic:::.union(int, chr)
 .union <- function(a, b) {
@@ -228,13 +203,11 @@ Ops.type <- function(e1, e2) {
   )
 }
 
-#' Collect the hints from a set of problems
-#'
-#' @param r A `typed_problems` object.
-#' @return A character vector, possibly empty.
-#' @keywords internal
+#' Collect hints from validation problems.
+#' @noRd
 #' @examples
-#' rdantic:::.hints_of(rdantic:::.bad("", "int", "num[1] 1.5", "not a whole number"))
+#' p <- rdantic:::.bad("", "int", "num[1] 1.5", "not a whole number")
+#' rdantic:::.hints_of(p)
 .hints_of <- function(r)
   unlist(
     lapply(unclass(r), function(p) p$hint),
@@ -243,30 +216,26 @@ Ops.type <- function(e1, e2) {
 
 #' Make a type optional
 #'
-#' Shorthand for `T | NULL`, and the readable way to write a self-reference or
-#' a forward reference by name.
+#' Shorthand for `T | NULL`; a string can name a struct.
 #'
-#' @param t A type, or a struct name.
+#' @param t A type or struct name.
 #' @return A type.
 #' @export
 #' @examples
 #' opt(int[1])(NULL)
 #' opt(int[1])(3)
-#' opt("User")
 opt <- function(t) as_type(t) | NULL
 
 #' Reject missing values
 #'
-#' R's quietest bug: `NA` sails through every arithmetic operator and every
-#' comparison. `no_na(T)` is `T` that also refuses `NA`.
+#' `no_na(T)` accepts values of type `T` only when none are `NA`.
 #'
-#' @param t A type, or anything [as_type()] accepts.
+#' @param t A type or value accepted by [as_type()].
 #' @return A type.
 #' @export
 #' @examples
 #' no_na(num)(c(1, 2))
 #' try(no_na(num)(c(1, NA)))
-#' try(no_na(chr[1])(NA_character_))
 no_na <- function(t) {
   t <- as_type(t)
   s <- .spec(t)
@@ -285,24 +254,19 @@ no_na <- function(t) {
   )
 }
 
-#' Enumeration of literal values
+#' Accept one of several literal values
 #'
-#' Accepts exactly one of the given values and returns it. Comparison is type
-#' aware: `one_of("1", "2")` does not accept the number `1`, because [match()]
-#' would have stringified it.
+#' Values must match both the value and its type.
 #'
-#' @param ... The permitted values.
+#' @param ... Allowed values.
 #' @return A type.
 #' @export
-#' @seealso [fct()] for the same idea with a factor result.
+#' @seealso [fct()] for a factor result.
 #' @examples
 #' role <- one_of("admin", "user")
 #' role("admin")
 #' try(role("root"))
 #' try(one_of("1", "2")(1))
-#'
-#' one_of("admin", "user") %default% "user"
-#' schema(role)
 one_of <- function(...) {
   vals <- c(...)
   name <- paste0(
@@ -336,45 +300,33 @@ one_of <- function(...) {
   )
 }
 
-#' Could two values be equal without coercion?
-#'
-#' @param x,v Atomic values.
-#' @return `TRUE` when comparing them would not stringify either side.
-#' @keywords internal
+#' Check whether two values can be compared without coercion.
+#' @noRd
 #' @examples
 #' rdantic:::.comparable(1, 2)
 #' rdantic:::.comparable(1, "2")
 .comparable <- function(x, v)
   is.character(x) == is.character(v) && is.logical(x) == is.logical(v)
 
-#' Type-aware equality
-#'
-#' @param x A value.
-#' @param v A literal to compare against.
-#' @return `TRUE` when they are the same value of a compatible type.
-#' @keywords internal
+#' Compare values without coercion.
+#' @noRd
 #' @examples
 #' rdantic:::.same_value(1, 1)
 #' rdantic:::.same_value(1, "1")
 .same_value <- function(x, v) .comparable(x, v) && isTRUE(x == v)
 
-#' Attach a default to a type
+#' Set a type's default value
 #'
-#' The default is validated immediately, so a wrong default is an error where
-#' it is written rather than where it is used. Struct fields and [fn()]
-#' arguments fall back to it when no value is supplied.
+#' The default is validated when assigned.
+#' It is used when a field or argument is omitted.
 #'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param value The default value.
+#' @param t A type or value accepted by [as_type()].
+#' @param value Default value.
 #' @return A type carrying the default.
 #' @export
 #' @examples
 #' role <- one_of("admin", "user") %default% "user"
 #' role
-#'
-#' Cfg <- struct("Cfg", retries = int[1] %default% 3L, tag = chr[1] | NULL)
-#' Cfg()$retries
-#'
 #' try(int[1] %default% "three")
 `%default%` <- function(t, value) {
   t <- as_type(t)
@@ -384,38 +336,36 @@ one_of <- function(...) {
   .rebuild(s)
 }
 
-#' Attach a description to a type's schema
+#' Add a JSON Schema description
 #'
-#' The description is what [schema()] puts under the JSON Schema
-#' `"description"` key -- the pydantic-style docstring for a field. It must be
-#' the outermost wrapper in a chain (applied after `[n]`, `[expr]`, `opt()`/
-#' `|` and `%default%`), the same implicit rule `%default%` already has,
-#' because an outer combinator builds its own schema fragment and would
-#' otherwise discard it. A description added this way replaces, rather than
-#' duplicates, one [.refined()] wrote automatically.
+#' Sets the type's `description` field in [schema()]. Apply it after other type
+#' wrappers.
 #'
-#' A struct's own top-level description is set with `struct(.description = )`
-#' instead: `desc()` on a whole struct builds a new, unregistered constructor,
-#' so a [ref()] to that struct's name would still see the undescribed one.
-#'
-#' Multiline descriptions are dedented: blank first and last lines and the
-#' indentation shared by every nonblank line are removed. This makes raw
-#' strings (`r"(...)"`) convenient for long prose. Use `describe()` to keep
-#' all of a struct's longer descriptions together after its declaration.
-#'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param description A single string.
+#' @param t A type or value accepted by [as_type()].
+#' @param description One string.
 #' @return A type carrying the description.
 #' @export
 #' @examples
+#' # operator form
 #' age <- int[1][. > 0] %doc% "Age in years."
 #' schema(age)$description
 #'
-#' Person <- struct("Person",
-#'   name = chr[1] %doc% "Full name of the person.",
-#'   occupation = opt(chr[1]) %doc% "Current job title, or null if unknown."
+#' # function form, same result
+#' age <- desc(int[1][. > 0], "Age in years.")
+#' schema(age)$description
+#'
+#' # the description appears in the schema of a struct field
+#' Person <- struct(
+#'   "Person",
+#'   age = desc(
+#'     int[1],
+#'     paste(
+#'       "Age in years.",
+#'       "This is especially useful for long descriptions."
+#'     )
+#'   )
 #' )
-#' schema(Person)$properties$occupation
+#' schema(Person)$properties$age$description
 desc <- function(t, description) {
   t <- as_type(t)
   description <- .description(description)
@@ -429,11 +379,7 @@ desc <- function(t, description) {
 #' @export
 `%doc%` <- function(t, description) desc(t, description)
 
-#' Normalize a schema description
-#'
-#' @param description A single string.
-#' @return The description with blank edge lines and common indentation removed.
-#' @keywords internal
+# Normalize a schema description.
 .description <- function(description) {
   if (!is.character(description) || length(description) != 1 || is.na(description))
     stop("a description must be a single string")

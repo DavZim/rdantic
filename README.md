@@ -449,6 +449,22 @@ greet <- fn(
     paste0(greeting, ", ", name, "!")
   }
 )
+greet
+#> <fn> (name: chr[1], greeting: chr[1] = "Hello") -> chr[1]
+
+# `body()` shows the checking code, `fn_body()` the code you wrote
+fn_body(greet)
+#> {
+#>     paste0(greeting, ", ", name, "!")
+#> }
+formals(greet)
+#> $name
+#> 
+#> 
+#> $greeting
+#> [1] "Hello"
+attr(greet, "ret")
+#> <type> chr[1]
 
 # the same function, compact
 greet <- fn(name = chr[1], greeting = chr[1] %default% "Hello", ~ chr[1], {

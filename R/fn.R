@@ -1,19 +1,8 @@
-#' Marker for an argument that was not supplied
-#'
-#' @keywords internal
-#' @noRd
+# Marker for an argument that was not supplied.
 .missing_ <- structure(list(), class = "typed_missing")
 
-#' Validate one argument of a typed function
-#'
-#' An omitted argument is validated as `NULL`, so a type that accepts `NULL`
-#' makes the argument optional and anything else reports it as missing.
-#'
-#' @param t The argument's type.
-#' @param x The supplied value, or the `.missing_` marker.
-#' @param name The argument's name, used as the problem path.
-#' @return The validated value, or a `typed_problems` object.
-#' @keywords internal
+#' Validate one typed-function argument, including omitted arguments.
+#' @noRd
 #' @examples
 #' rdantic:::.check_arg(int[1], 1, "x")
 #' rdantic:::.check_arg(int[1], rdantic:::.missing_, "x")
@@ -27,14 +16,8 @@
   s$validate(x, name)
 }
 
-#' Validate everything passed through `...`
-#'
-#' `...` cannot be rebound, so its elements are checked but never coerced.
-#'
-#' @param t The type every element must satisfy.
-#' @param dots `list(...)` from inside the function.
-#' @return A list of problem records, empty when all elements pass.
-#' @keywords internal
+#' Validate values passed through typed-function dots.
+#' @noRd
 #' @examples
 #' rdantic:::.check_dots(chr[1], list("a", 2))
 .check_dots <- function(t, dots) {
@@ -49,11 +32,8 @@
   probs
 }
 
-#' Name a typed function for its error messages
-#'
-#' @param call The result of `sys.call()`.
-#' @return A string such as `"greet()"`.
-#' @keywords internal
+#' Format a typed-function name for errors.
+#' @noRd
 #' @examples
 #' rdantic:::.fn_name(quote(greet("Ada")))
 #' rdantic:::.fn_name(quote((function(x) x)(1)))
@@ -64,16 +44,33 @@
 
 #' Type for any typed function
 #'
-#' `typed_fn` accepts any function created by [fn()]. Use [fn_type()] when its
-#' declared argument and return types must match a particular signature.
+#' Accepts functions created by [fn()]. Use [fn_type()] to check a signature.
 #'
 #' @param x A value to validate.
 #' @return A type.
 #' @export
 #' @examples
-#' identity_int <- fn(x = int[1], ~ int[1], { x })
-#' typed_fn(identity_int)
+#' # functions made by fn() pass
+#' f <- fn(x = int[1], ~ int[1], { x })
+#' typed_fn(f)
+#'
+#' # plain functions, base functions and other values fail
 #' try(typed_fn(function(x) x))
+#' try(typed_fn(mean))
+#' try(typed_fn(1))
+#' try(typed_fn(NULL))
+#'
+#' # as an argument type: only typed functions are accepted
+#' apply_to <- fn(f = typed_fn, x = int[1], ~ int[1], { f(x) })
+#' apply_to(f, 2)
+#' try(apply_to(function(x) x, 2))
+#'
+#' # optional callback
+#' maybe <- fn(f = typed_fn | NULL, ~ chr[1], {
+#'   if (is.null(f)) "none" else "set"
+#' })
+#' maybe(NULL)
+#' maybe(f)
 typed_fn <- new_type(
   "typed_fn",
   function(x, path) {
@@ -81,13 +78,7 @@ typed_fn <- new_type(
   }
 )
 
-#' Format a typed-function signature
-#'
-#' @param types Named argument types.
-#' @param ret The return type.
-#' @return A single string.
-#' @keywords internal
-#' @noRd
+# Format a typed-function signature.
 .fn_signature <- function(types, ret) {
   args <- vapply(
     names(types),
@@ -105,18 +96,39 @@ typed_fn <- new_type(
   paste0("<fn> (", paste(args, collapse = ", "), ") -> ", .spec(ret)$name)
 }
 
-#' Type for a typed function with a particular signature
+#' Type for a typed function signature
 #'
-#' Builds a type that accepts functions created by [fn()] only when their
-#' declared argument names, argument types, defaults, and return type match.
+#' Matches the declared argument names, types, defaults, and return type.
 #'
 #' @param ... Named argument types and an optional `~ type` return declaration.
 #' @return A type.
 #' @export
 #' @examples
-#' int_mapper <- fn_type(x = int[1], ~ int[1])
-#' int_mapper(fn(x = int[1], ~ int[1], { x + 1L }))
-#' try(int_mapper(fn(x = num[1], ~ num[1], { x + 1 })))
+#' # a function with the same signature passes
+#' mapper <- fn_type(x = int[1], ~ int[1])
+#' inc <- fn(x = int[1], ~ int[1], { x + 1L })
+#' mapper(inc)
+#'
+#' # argument types, names and return type must all match
+#' try(mapper(fn(x = num[1], ~ num[1], { x + 1 })))
+#' try(mapper(fn(y = int[1], ~ int[1], { y })))
+#' try(mapper(fn(x = int[1], ~ chr[1], { "a" })))
+#'
+#' # extra arguments and plain functions fail
+#' try(mapper(fn(x = int[1], z = int[1], ~ int[1], { x })))
+#' try(mapper(function(x) x))
+#'
+#' # defaults are part of the signature
+#' with_default <- fn_type(x = int[1] %default% 0L, ~ int[1])
+#' try(with_default(inc))
+#'
+#' # without `~ type` the return type is anything
+#' fn_type(x = int[1])(fn(x = int[1], { x }))
+#'
+#' # as an argument type, to check a callback
+#' apply_one <- fn(f = fn_type(x = int[1], ~ int[1]), ~ int[1], { f(1L) })
+#' apply_one(inc)
+#' try(apply_one(fn(x = num[1], ~ num[1], { x })))
 fn_type <- function(...) {
   exprs <- as.list(substitute(list(...)))[-1]
   nms <- names(exprs)
@@ -163,55 +175,61 @@ fn_type <- function(...) {
 
 #' Define a typed function
 #'
-#' Types sit where R would put defaults, an unnamed formula `~ T` declares the
-#' return type, and the last unnamed expression is the body. Arguments are
-#' validated and coerced on the way in; the result is validated on the way out,
-#' so a typed function can neither be called nor return the wrong thing.
+#' Give each argument a type, optionally declare the return type with `~ T`,
+#' then provide the body.
+#' Arguments are checked and coerced, and the result is checked.
 #'
-#' Give `...` a type to check every value passed through it -- those are checked
-#' but not coerced, because `...` cannot be rebound. Every bad argument is
-#' reported in one error.
+#' A typed `...` is checked but not coerced.
+#' Set `options(rdantic.check = FALSE)`
+#' to skip checks globally.
 #'
-#' Checks are compiled once, at definition. Set
-#' `options(rdantic.check = FALSE)` to skip them globally when you no longer
-#' want to pay for them.
-#'
-#' @param ... Named arguments (`name = type`), an optional `~ type` return
-#'   declaration, and exactly one unnamed expression: the body.
+#' @param ... Named argument types, an optional `~ type` return declaration, and
+#'   one unnamed body expression.
 #' @return A function of class `typed_fn`.
 #' @export
 #' @seealso [primitives], and `%default%` for argument defaults.
 #' @examples
+#' # arguments: required, with a default, and a default overridden
 #' greet <- fn(name = chr[1], greeting = chr[1] %default% "Hello", ~ chr[1], {
 #'   paste0(greeting, ", ", name, "!")
 #' })
-#' greet
 #' greet("Ada")
-#' greet("Ada", "Bonjour")
-#' try(greet(c("Ada", "Bob")))
+#' greet("Ada", greeting = "Hi")
 #'
-#' # the return value is checked too
+#' # bad input is rejected before the body runs
+#' try(greet("Ada", 3))
+#' try(greet(c("Ada", "Bob")))
+#' try(greet(42))
+#' try(greet())
+#'
+#' # whole numbers are coerced to the declared type
 #' half <- fn(x = int[1], ~ int[1], { x / 2 })
 #' half(4)
 #' try(half(3))
 #'
-#' # a typed `...`, and every problem at once
-#' log_line <- fn(level = one_of("info", "warn"), ... = chr[1], ~ chr[1], {
-#'   paste0("[", level, "] ", paste(..., collapse = " "))
+#' # the return value is checked too
+#' broken <- fn(x = num[1], ~ chr[1], { x * 2 })
+#' try(broken(21))
+#'
+#' # optional arguments
+#' label <- fn(x = int[1] | NULL, ~ chr[1], {
+#'   if (is.null(x)) "none" else as.character(x)
 #' })
-#' log_line("info", "disk", "full")
-#' try(log_line("debug", "disk", 3))
+#' label(NULL)
+#' label(3)
 #'
-#' # structs are types, so they work here as well
-#' Money <- num[1][. >= 0]
-#' Item <- struct("Item", qty = int[1][. > 0], price = Money)
-#' total <- fn(i = Item, ~ Money, { i$qty * i$price })
-#' total(Item(qty = 3, price = 19.99))
-#' try(total(list(qty = 0, price = 19.99)))
+#' # a typed `...` checks every value
+#' total <- fn(... = num, ~ num[1], { sum(...) })
+#' total(1, 2, 3)
+#' try(total(1, "a"))
 #'
-#' old <- options(rdantic.check = FALSE)
-#' half(3)
-#' options(old)
+#' # body() is the checking code, fn_body() is the code you wrote
+#' fn_body(greet)
+#'
+#' # checks can be turned off globally
+#' options(rdantic.check = FALSE)
+#' greet(42)
+#' options(rdantic.check = TRUE)
 fn <- function(...) {
   exprs <- as.list(substitute(list(...)))[-1]
   nms <- names(exprs)
@@ -279,8 +297,29 @@ fn <- function(...) {
   })
   attr(f, "types") <- types
   attr(f, "ret") <- ret
+  attr(f, "user_body") <- exprs[[body_i]]
   class(f) <- c("typed_fn", "function")
   f
+}
+
+#' Get the body of a typed function
+#'
+#' `body()` returns the code that does the checking.
+#' `fn_body()` returns the expression you wrote.
+#'
+#' @param f A function created by [fn()].
+#' @return The body as a call.
+#' @export
+#' @examples
+#' greet <- fn(name = chr[1], ~ chr[1], { paste0("Hello, ", name, "!") })
+#' fn_body(greet)
+#'
+#' # the arguments and return type are available too
+#' formals(greet)
+#' attr(greet, "ret")
+fn_body <- function(f) {
+  if (!inherits(f, "typed_fn")) stop("fn_body() needs a function made by fn()")
+  attr(f, "user_body")
 }
 
 #' Print a typed function's signature

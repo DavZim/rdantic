@@ -1,16 +1,5 @@
-#' Validate a set of named, typed fields
-#'
-#' Record semantics, shared by `list_of(a = T, ...)` and [struct()]: one type per
-#' key, defaults filled in, missing keys reported, unknown keys ignored or
-#' refused. Every problem is collected, not just the first.
-#'
-#' @param fields A named list of types.
-#' @param args The named list of supplied values.
-#' @param path The path prefix for problem records.
-#' @param extra `"ignore"` or `"forbid"`.
-#' @param label What to call the record in a top-level problem.
-#' @return The validated values in field order, or a `typed_problems` object.
-#' @keywords internal
+#' Validate a set of named fields.
+#' @noRd
 #' @examples
 #' rdantic:::.check_fields(list(x = int[1]), list(x = 1), "", "ignore", "rec")
 #' rdantic:::.check_fields(list(x = int[1]), list(), "", "ignore", "rec")
@@ -46,15 +35,11 @@
   if (length(probs)) .fail(probs) else vals[names(fields)]
 }
 
-#' Which fields must be supplied?
-#'
-#' A field is optional when it has a default or when its type accepts `NULL`.
-#'
-#' @param fields A named list of types.
-#' @return A character vector of field names.
-#' @keywords internal
+#' Find fields that must be supplied.
+#' @noRd
 #' @examples
-#' rdantic:::.required_fields(list(a = int[1], b = int[1] | NULL, c = chr %default% "x"))
+#' fields <- list(a = int[1], b = int[1] | NULL, c = chr %default% "x")
+#' rdantic:::.required_fields(fields)
 .required_fields <- function(fields)
   names(fields)[vapply(
     fields,
@@ -66,40 +51,34 @@
     NA
   )]
 
-#' List types
+#' Create a list type
 #'
-#' `list_of(T)` is an array of any length whose elements are all `T`; only an
-#' unnamed list is accepted -- reach for [map_of()] for a named, arbitrary-key
-#' shape.
+#' Use `list_of(T)` for an array of values.
+#' Use named arguments for a fixed set of keys.
 #'
-#' `list_of(a = T, b = T)` is a different thing again: a fixed key set with
-#' one rule per key, still a plain named list on the way out. Missing keys are
-#' reported, `%default%` fills them in, and `.extra = "forbid"` refuses
-#' unknown ones. Reach for [struct()] when the record deserves a name, a class
-#' and inheritance.
-#'
-#' @param ... One element type, or named keys with one type each.
-#' @param .extra `"ignore"` (default) or `"forbid"`, for keys that were not
-#'   declared. Only meaningful for the keyed form.
+#' @param ... One element type, or named keys with their types.
+#' @param .extra Whether undeclared keys are ignored or rejected.
 #' @return A type.
 #' @export
-#' @seealso [map_of()] for an arbitrary-key map, [frame()] for a data frame,
-#'   [struct()] for a named record.
+#' @seealso [map_of()] for arbitrary keys, [frame()] for data frames,
+#'   [struct()] for records.
 #' @examples
-#' # an array of any length, one element type
+#' # unnamed list, all elements the same type
 #' tags <- list_of(chr[1])
 #' tags(list("a", "b"))
-#' try(tags(list(a = "x")))                # a named list is map_of(), not this
+#' try(tags(list("a", 2)))
+#' try(tags(list("a", c("a", "b"))))
 #'
-#' # a fixed key set, one rule per key
-#' limits <- list_of(cpu = int[1][0 < . & . < 12], memory = int[1][0 < . & . < 128])
-#' limits
-#' str(limits(list(cpu = 4, memory = 16)))
-#' try(limits(list(cpu = 16, memory = 512)))
+#' # fixed keys
+#' limits <- list_of(cpu = int[1], mem = int[1])
+#' limits(list(cpu = 4, mem = 16))
 #' try(limits(list(cpu = 4)))
+#' try(limits(list(cpu = 4, mem = "lots")))
 #'
-#' list_of(cpu = int[1], .extra = "forbid")
-#' schema(limits)
+#' # undeclared keys are dropped, or rejected with .extra = "forbid"
+#' limits(list(cpu = 4, mem = 16, gpu = 10000))
+#' strict <- list_of(cpu = int[1], mem = int[1], .extra = "forbid")
+#' try(strict(list(cpu = 4, mem = 16, gpu = 10000)))
 list_of <- function(..., .extra = c("ignore", "forbid")) {
   .extra <- match.arg(.extra)
   args <- list(...)
@@ -115,11 +94,8 @@ list_of <- function(..., .extra = c("ignore", "forbid")) {
   .list_of_keys(lapply(args, as_type), .extra)
 }
 
-#' An array of any length with one element type
-#'
-#' @param t The element type.
-#' @return A type.
-#' @keywords internal
+#' Build an array type from an element type.
+#' @noRd
 #' @examples
 #' rdantic:::.list_of_any(int[1])(list(1, 2))
 .list_of_any <- function(t) {
@@ -145,34 +121,45 @@ list_of <- function(..., .extra = c("ignore", "forbid")) {
   )
 }
 
-#' Map types
+#' Create a map type
 #'
-#' The map counterpart of `list_of(T)`: arbitrary keys, one value type, kept
-#' by name -- and what a JSON object with arbitrary keys parses into. A
-#' failure is reported by key rather than by position.
-#'
-#' Reach for `list_of(a = T, b = T)` instead when the key set is fixed and
-#' known up front.
+#' Accepts a named list with arbitrary keys.
+#' Each value is validated against `t`.
 #'
 #' @param t The value type.
 #' @return A type.
 #' @export
-#' @seealso [list_of()] for an array, or a fixed key set.
+#' @seealso [list_of()] for arrays or fixed keys.
 #' @examples
-#' budget <- map_of(int[1][. > 0])
-#' budget(list(cpu = 4, memory = 16))
-#' try(budget(list(cpu = 4, memory = 0)))
-#' try(map_of(int[1])(list(1, 2)))         # unnamed input is list_of(), not this
+#' # any keys, one value type
+#' budget <- map_of(int[1])
+#' budget(list(cpu = 4, mem = 16))
+#' try(budget(list(cpu = 4, 16)))
+#' try(budget(list(cpu = 4, mem = "lots")))
 #'
-#' schema(budget)
-#' from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
+#' # any number of keys, including none
+#' budget(list(cpu = 4, mem = 16, disk = 100, gpu = 1))
+#' budget(list())
+#'
+#' # every bad value is reported
+#' try(budget(list(cpu = "a", mem = "b")))
+#'
+#' # the input must be a list
+#' try(budget(c(cpu = 4, mem = 16)))
+#' try(budget(NULL))
+#'
+#' # the value type can have a rule, or be a map itself
+#' positive <- map_of(int[1][. > 0])
+#' positive(list(cpu = 4, mem = 16))
+#' try(positive(list(cpu = 4, mem = 0)))
+#'
+#' nested <- map_of(map_of(int[1]))
+#' nested(list(a = list(x = 1), b = list(y = 2)))
+#' try(nested(list(a = list(x = "no"))))
 map_of <- function(t) .map_of_any(as_type(t))
 
-#' A map of any length with one element type, keyed by name
-#'
-#' @param t The element type.
-#' @return A type.
-#' @keywords internal
+#' Build a map type from a value type.
+#' @noRd
 #' @examples
 #' rdantic:::.map_of_any(int[1])(list(a = 1, b = 2))
 .map_of_any <- function(t) {
@@ -200,12 +187,8 @@ map_of <- function(t) .map_of_any(as_type(t))
   )
 }
 
-#' A named list with a fixed key set
-#'
-#' @param keys A named list of types.
-#' @param extra `"ignore"` or `"forbid"`.
-#' @return A type.
-#' @keywords internal
+#' Build a type for a fixed set of named fields.
+#' @noRd
 #' @examples
 #' rdantic:::.list_of_keys(list(a = int[1]), "forbid")(list(a = 1))
 .list_of_keys <- function(keys, extra) {
@@ -228,33 +211,46 @@ map_of <- function(t) .map_of_any(as_type(t))
   )
 }
 
-#' Data frame type
+#' Create a data frame type
 #'
-#' A data frame with typed columns. Each column is validated as a vector, so
-#' the usual length and constraint syntax applies to it; a column that comes
-#' back the wrong length for the number of rows is an error, as is a missing
-#' column.
+#' Validates each declared column as a vector. When parsing JSON, an array of
+#' objects is converted to a data frame.
 #'
-#' While parsing JSON, an array of objects is reshaped into a data frame -- and
-#' a row that is missing a key is reported by name instead of quietly producing
-#' a list column.
-#'
-#' @param ... Named columns, one type each.
-#' @param .extra `"ignore"` (default) or `"forbid"`, for columns that were not
-#'   declared.
+#' @param ... Named columns and their types.
+#' @param .extra Whether undeclared columns are ignored or rejected.
 #' @return A type.
 #' @export
 #' @seealso [list_of()]
 #' @examples
+#' # data.frame with typed columns
 #' roster <- frame(id = int, name = chr)
-#' str(roster(data.frame(id = c(1, 2), name = c("Ada", "Bob"))))
-#'
+#' roster(data.frame(id = 1, name = "Ada"))
 #' try(roster(data.frame(id = 1)))
-#' try(frame(id = int, .extra = "forbid")(data.frame(id = 1L, junk = 2)))
+#' try(roster(data.frame(id = 1, name = 2)))
 #'
-#' from_json(roster, '[{"id": 1, "name": "Ada"}, {"id": 2, "name": "Bob"}]')
+#' # whole numbers become integers, column order does not matter
+#' str(roster(data.frame(name = "Ada", id = 1)))
+#'
+#' # empty data.frames are valid, every bad column is reported
+#' roster(data.frame(id = integer(), name = character()))
+#' try(roster(data.frame(id = "a", name = 2)))
+#'
+#' # the input must be a data.frame
+#' try(roster(list(id = 1, name = "Ada")))
+#'
+#' # columns can have rules
+#' ids <- frame(id = int[. > 0], name = chr)
+#' try(ids(data.frame(id = c(1, 0), name = c("Ada", "Bob"))))
+#'
+#' # JSON rows become a data.frame
+#' from_json(roster, '[{"id": 1, "name": "Ada"}]')
 #' try(from_json(roster, '[{"id": 1}]'))
-#' nrow(from_json(roster, "[]"))
+#'
+#' # undeclared columns are kept, or rejected with .extra = "forbid"
+#' extra <- data.frame(id = 1, name = "Ada", job = "Engineer")
+#' roster(extra)
+#' strict <- frame(id = int, name = chr, .extra = "forbid")
+#' try(strict(extra))
 frame <- function(..., .extra = c("ignore", "forbid")) {
   .extra <- match.arg(.extra)
   cols <- lapply(list(...), as_type)
@@ -332,20 +328,11 @@ frame <- function(..., .extra = c("ignore", "forbid")) {
   )
 }
 
-#' Turn a list of row records into a data frame
-#'
-#' jsonlite parses `[{...}, {...}]` as a list of records. An empty array
-#' becomes a zero-row frame with columns of the declared types.
-#'
-#' @param rows The list of records.
-#' @param cols The named list of column types.
-#' @param path The path prefix for problem records.
-#' @param name The frame type's name.
-#' @param extra `"ignore"` or `"forbid"`, for row keys that were not declared.
-#' @return A data frame, or a `typed_problems` object.
-#' @keywords internal
+#' Convert row records to a data frame.
+#' @noRd
 #' @examples
-#' rdantic:::.rows_to_df(list(list(a = 1), list(a = 2)), list(a = int), "", "frame(a)", "ignore")
+#' rows <- list(list(a = 1), list(a = 2))
+#' rdantic:::.rows_to_df(rows, list(a = int), "", "frame(a)", "ignore")
 .rows_to_df <- function(rows, cols, path, name, extra) {
   if (!length(rows))
     return(structure(
