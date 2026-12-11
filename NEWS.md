@@ -1,3 +1,7 @@
+# rdantic 0.3.3
+
+* Rewrote the README, vignettes and function documentation to be shorter and example-driven.
+
 # rdantic 0.3.2
 
 ## New features
