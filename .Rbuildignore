@@ -2,6 +2,7 @@
 ^rdantic\.R$
 ^demo\.R$
 ^Readme\.qmd$
+^README\.Rmd$
 ^Readme\.md$
 ^Readme\.html$
 ^rdantic\.Rproj$
