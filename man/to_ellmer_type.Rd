@@ -2,29 +2,40 @@
 % Please edit documentation in R/serialize.R
 \name{to_ellmer_type}
 \alias{to_ellmer_type}
-\title{Convert an rdantic type or schema to an ellmer type}
+\title{Convert a type or schema for ellmer}
 \usage{
 to_ellmer_type(x)
 }
 \arguments{
-\item{x}{An rdantic type, or a JSON Schema list returned by \code{\link[=schema]{schema()}}.}
+\item{x}{An rdantic type or JSON Schema list from \code{\link[=schema]{schema()}}.}
 }
 \value{
 An ellmer type.
 }
 \description{
-ellmer requires every property in a JSON Schema object to be listed in
-\code{required}, including properties whose value may be \code{null}. rdantic keeps
-nullable fields optional, so this adapter adds those property names while
-leaving the original schema unchanged.
+Makes every JSON Schema property required, as ellmer expects, without
+changing the input schema.
 }
 \examples{
+if (requireNamespace("ellmer", quietly = TRUE)) {
+  # an rdantic struct as an ellmer type
+  Maybe <- struct("Maybe", value = int[1] | NULL)
+  to_ellmer_type(Maybe)
+}
+
 \dontrun{
-AgeName <- struct(
-  "AgeName",
-  age = (int[1][. > 0] | NULL),
-  name = (chr[1] | NULL)
+# structured extraction: needs an API key, so it is not run here
+library(ellmer)
+Person <- struct("Person", name = chr[1], age = int[1][. >= 0])
+
+chat <- chat_openai()
+answer <- chat$chat_structured(
+  "Ada Lovelace was 36 when she died.",
+  type = to_ellmer_type(Person)
 )
-to_ellmer_type(AgeName)
+
+# validate the reply, then work with a typed object
+person <- from_list(Person, answer)
+person$age
 }
 }

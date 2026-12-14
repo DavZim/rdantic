@@ -2,48 +2,53 @@
 % Please edit documentation in R/containers.R
 \name{list_of}
 \alias{list_of}
-\title{List types}
+\title{Create a list type}
 \usage{
 list_of(..., .extra = c("ignore", "forbid"))
 }
 \arguments{
-\item{...}{One element type, or named keys with one type each.}
+\item{...}{One element type, or named keys with their types.}
 
-\item{.extra}{\code{"ignore"} (default) or \code{"forbid"}, for keys that were not
-declared. Only meaningful for the keyed form.}
+\item{.extra}{Whether undeclared keys are ignored (default) or rejected.
+Use \code{"forbid"} to get an error that names the unknown key.}
 }
 \value{
 A type.
 }
 \description{
-\code{list_of(T)} is an array of any length whose elements are all \code{T}; only an
-unnamed list is accepted -- reach for \code{\link[=map_of]{map_of()}} for a named, arbitrary-key
-shape.
-}
-\details{
-\code{list_of(a = T, b = T)} is a different thing again: a fixed key set with
-one rule per key, still a plain named list on the way out. Missing keys are
-reported, \verb{\%default\%} fills them in, and \code{.extra = "forbid"} refuses
-unknown ones. Reach for \code{\link[=struct]{struct()}} when the record deserves a name, a class
-and inheritance.
+Use \code{list_of(T)} for an array of values.
+Use named arguments for a fixed set of keys.
 }
 \examples{
-# an array of any length, one element type
+# unnamed list, all elements the same type
 tags <- list_of(chr[1])
 tags(list("a", "b"))
-try(tags(list(a = "x")))                # a named list is map_of(), not this
+try(tags(list("a", 2)))
+try(tags(list("a", c("a", "b"))))
 
-# a fixed key set, one rule per key
-limits <- list_of(cpu = int[1][0 < . & . < 12], memory = int[1][0 < . & . < 128])
-limits
-str(limits(list(cpu = 4, memory = 16)))
-try(limits(list(cpu = 16, memory = 512)))
+# fixed keys
+limits <- list_of(cpu = int[1], mem = int[1])
+limits(list(cpu = 4, mem = 16))
 try(limits(list(cpu = 4)))
+try(limits(list(cpu = 4, mem = "lots")))
 
-list_of(cpu = int[1], .extra = "forbid")
-schema(limits)
+# undeclared keys are dropped, or rejected with .extra = "forbid"
+limits(list(cpu = 4, mem = 16, gpu = 10000))
+strict <- list_of(cpu = int[1], mem = int[1], .extra = "forbid")
+try(strict(list(cpu = 4, mem = 16, gpu = 10000)))
+
+# a typo is dropped, so the real key is reported as missing
+try(limits(list(cpu = 4, memm = 16)))
+try(strict(list(cpu = 4, memm = 16)))
+
+# fixed keys versus map_of(): any keys, or exactly the declared ones
+more <- list(cpu = 4, mem = 16, gpu = 1)
+map_of(int[1])(more)
+limits(more)
+try(limits(list(cpu = 4)))
+map_of(int[1])(list())
 }
 \seealso{
-\code{\link[=map_of]{map_of()}} for an arbitrary-key map, \code{\link[=frame]{frame()}} for a data frame,
-\code{\link[=struct]{struct()}} for a named record.
+\code{\link[=map_of]{map_of()}} for arbitrary keys, \code{\link[=frame]{frame()}} for data frames,
+\code{\link[=struct]{struct()}} for records.
 }

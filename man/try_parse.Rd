@@ -7,21 +7,19 @@
 try_parse(t, x)
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 
-\item{x}{The value to validate.}
+\item{x}{Value to validate.}
 }
 \value{
-A list with \code{ok}, \code{value} and \code{problems} (a list of
-\verb{\{path, expected, got, hint\}} records).
+A list with \code{ok}, \code{value}, and \code{problems}.
 }
 \description{
-For input that is expected to be wrong sometimes -- a web form, an upload,
-a config file -- where you want to collect the problems rather than abort.
+Validate without throwing
 }
 \examples{
 try_parse(int[1], 1)
-r <- try_parse(int[1], "x")
-r$ok
-r$problems[[1]]$hint
+result <- try_parse(int[1], "x")
+result$ok
+result$problems[[1]]$hint # Why validation failed
 }

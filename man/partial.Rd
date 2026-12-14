@@ -2,31 +2,27 @@
 % Please edit documentation in R/struct.R
 \name{partial}
 \alias{partial}
-\title{Make every field of a struct optional}
+\title{Make a partial struct}
 \usage{
 partial(.parent, .name = paste0("Partial", .spec(as_type(.parent))$name))
 }
 \arguments{
-\item{.parent}{The struct to weaken, or an S7 class.}
+\item{.parent}{A struct or S7 class.}
 
-\item{.name}{The new struct's name.}
+\item{.name}{The new struct name.}
 }
 \value{
 A constructor of class \code{typed_struct}.
 }
 \description{
-For PATCH-shaped input, where only the supplied keys mean anything. Defaults
-are dropped as well as requirements, so "not supplied" stays distinguishable
-from "set to the default".
+All fields become optional and defaults are removed. A missing field stays
+\code{NULL} rather than taking the original default.
 }
 \examples{
-Post <- struct("Post", title = chr[1], body = chr[1], draft = lgl[1] \%default\% TRUE)
+Post <- struct("Post", title = chr[1], draft = lgl[1] \%default\% TRUE)
 PostPatch <- partial(Post)
-PostPatch
-
 patch <- PostPatch(title = "New title")
-patch$title
-patch$draft          # NULL, not the default
+patch$draft # NULL, not TRUE
 }
 \seealso{
 \code{\link[=struct]{struct()}}, \code{\link[=extend]{extend()}}

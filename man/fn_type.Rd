@@ -2,7 +2,7 @@
 % Please edit documentation in R/fn.R
 \name{fn_type}
 \alias{fn_type}
-\title{Type for a typed function with a particular signature}
+\title{Type for a typed function signature}
 \usage{
 fn_type(...)
 }
@@ -13,11 +13,32 @@ fn_type(...)
 A type.
 }
 \description{
-Builds a type that accepts functions created by \code{\link[=fn]{fn()}} only when their
-declared argument names, argument types, defaults, and return type match.
+Matches the declared argument names, types, defaults, and return type.
 }
 \examples{
-int_mapper <- fn_type(x = int[1], ~ int[1])
-int_mapper(fn(x = int[1], ~ int[1], { x + 1L }))
-try(int_mapper(fn(x = num[1], ~ num[1], { x + 1 })))
+# a function with the same signature passes
+mapper <- fn_type(x = int[1], ~ int[1])
+inc <- fn(x = int[1], ~ int[1], { x + 1L })
+mapper(inc)
+
+# argument types, names and return type must all match
+try(mapper(fn(x = num[1], ~ num[1], { x + 1 })))
+try(mapper(fn(y = int[1], ~ int[1], { y })))
+try(mapper(fn(x = int[1], ~ chr[1], { "a" })))
+
+# extra arguments and plain functions fail
+try(mapper(fn(x = int[1], z = int[1], ~ int[1], { x })))
+try(mapper(function(x) x))
+
+# defaults are part of the signature
+with_default <- fn_type(x = int[1] \%default\% 0L, ~ int[1])
+try(with_default(inc))
+
+# without `~ type` the return type is anything
+fn_type(x = int[1])(fn(x = int[1], { x }))
+
+# as an argument type, to check a callback
+apply_one <- fn(f = fn_type(x = int[1], ~ int[1]), ~ int[1], { f(1L) })
+apply_one(inc)
+try(apply_one(fn(x = num[1], ~ num[1], { x })))
 }

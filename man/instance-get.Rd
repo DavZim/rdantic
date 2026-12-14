@@ -3,7 +3,7 @@
 \name{$.typed_instance}
 \alias{$.typed_instance}
 \alias{[[.typed_instance}
-\title{Read a field of an instance}
+\title{Read a field from an instance}
 \usage{
 \method{$}{typed_instance}(x, name)
 
@@ -12,16 +12,16 @@
 \arguments{
 \item{x}{An instance.}
 
-\item{name, i}{A field name, or a position.}
+\item{name, i}{A field name or position.}
 
 \item{...}{Ignored.}
 }
 \value{
-The field's value.
+The field value.
 }
 \description{
-Matching is exact: \code{x$nam} is an error rather than a quiet hit on \code{name},
-which is what a plain list would do.
+Field names match exactly.
+For example, \code{x$nam} errors if the field is \code{name}.
 }
 \examples{
 Card <- struct("Card", holder = chr[1], number = chr[1])

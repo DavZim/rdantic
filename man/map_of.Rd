@@ -2,7 +2,7 @@
 % Please edit documentation in R/containers.R
 \name{map_of}
 \alias{map_of}
-\title{Map types}
+\title{Create a map type}
 \usage{
 map_of(t)
 }
@@ -13,23 +13,43 @@ map_of(t)
 A type.
 }
 \description{
-The map counterpart of \code{list_of(T)}: arbitrary keys, one value type, kept
-by name -- and what a JSON object with arbitrary keys parses into. A
-failure is reported by key rather than by position.
-}
-\details{
-Reach for \code{list_of(a = T, b = T)} instead when the key set is fixed and
-known up front.
+Accepts a named list with arbitrary keys.
+Each value is validated against \code{t}.
 }
 \examples{
-budget <- map_of(int[1][. > 0])
-budget(list(cpu = 4, memory = 16))
-try(budget(list(cpu = 4, memory = 0)))
-try(map_of(int[1])(list(1, 2)))         # unnamed input is list_of(), not this
+# map_of() versus list_of(cpu = T, mem = T): any keys, or declared ones
+more <- list(cpu = 4, mem = 16, gpu = 1)
+map_of(int[1])(more)
+list_of(cpu = int[1], mem = int[1])(more)
+try(list_of(cpu = int[1], mem = int[1])(list(cpu = 4)))
+map_of(int[1])(list())
 
-schema(budget)
-from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
+# any keys, one value type
+budget <- map_of(int[1])
+budget(list(cpu = 4, mem = 16))
+try(budget(list(cpu = 4, 16)))
+try(budget(list(cpu = 4, mem = "lots")))
+
+# any number of keys, including none
+budget(list(cpu = 4, mem = 16, disk = 100, gpu = 1))
+budget(list())
+
+# every bad value is reported
+try(budget(list(cpu = "a", mem = "b")))
+
+# the input must be a list
+try(budget(c(cpu = 4, mem = 16)))
+try(budget(NULL))
+
+# the value type can have a rule, or be a map itself
+positive <- map_of(int[1][. > 0])
+positive(list(cpu = 4, mem = 16))
+try(positive(list(cpu = 4, mem = 0)))
+
+nested <- map_of(map_of(int[1]))
+nested(list(a = list(x = 1), b = list(y = 2)))
+try(nested(list(a = list(x = "no"))))
 }
 \seealso{
-\code{\link[=list_of]{list_of()}} for an array, or a fixed key set.
+\code{\link[=list_of]{list_of()}} for arrays or fixed keys.
 }

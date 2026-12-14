@@ -2,29 +2,24 @@
 % Please edit documentation in R/combinators.R
 \name{\%default\%}
 \alias{\%default\%}
-\title{Attach a default to a type}
+\title{Set a type's default value}
 \usage{
 t \%default\% value
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 
-\item{value}{The default value.}
+\item{value}{Default value.}
 }
 \value{
 A type carrying the default.
 }
 \description{
-The default is validated immediately, so a wrong default is an error where
-it is written rather than where it is used. Struct fields and \code{\link[=fn]{fn()}}
-arguments fall back to it when no value is supplied.
+The default is validated when assigned.
+It is used when a field or argument is omitted.
 }
 \examples{
 role <- one_of("admin", "user") \%default\% "user"
 role
-
-Cfg <- struct("Cfg", retries = int[1] \%default\% 3L, tag = chr[1] | NULL)
-Cfg()$retries
-
 try(int[1] \%default\% "three")
 }

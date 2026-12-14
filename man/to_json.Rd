@@ -2,14 +2,14 @@
 % Please edit documentation in R/serialize.R
 \name{to_json}
 \alias{to_json}
-\title{Serialise to JSON, guided by the declared types}
+\title{Convert a value to JSON}
 \usage{
 to_json(x, pretty = TRUE, ...)
 }
 \arguments{
-\item{x}{An instance, a schema, or any value jsonlite can handle.}
+\item{x}{An instance, schema, or value accepted by jsonlite.}
 
-\item{pretty}{Whether to indent the output.}
+\item{pretty}{Whether to indent the JSON.}
 
 \item{...}{Passed to \code{\link[jsonlite:toJSON]{jsonlite::toJSON()}}.}
 }
@@ -17,15 +17,13 @@ to_json(x, pretty = TRUE, ...)
 A \code{json} string.
 }
 \description{
-A field declared \verb{[1]} becomes a JSON scalar; any other vector becomes an
-array, even with one element. That is the difference R's own types cannot
-express and JSON needs.
+Declared scalar types such as \code{int[1]} become JSON scalars. Other vectors
+become arrays, including vectors of length one.
 }
 \examples{
-Tagged <- struct("Tagged", id = int[1], tags = chr, seen = date[1] | NULL)
-to_json(Tagged(id = 3, tags = "cobol"))
-to_json(Tagged(id = 3, tags = c("a", "b"), seen = as.Date("2024-01-01")))
-to_json(schema(Tagged))
+Tags <- struct("Tags", id = int[1], tags = chr)
+to_json(Tags(id = 3, tags = "r")) # tags is ["r"], not "r"
+to_json(Tags(id = 3, tags = c("r", "s")))
 }
 \seealso{
 \code{\link[=from_json]{from_json()}}, \code{\link[=schema]{schema()}}

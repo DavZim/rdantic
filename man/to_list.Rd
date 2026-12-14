@@ -2,21 +2,21 @@
 % Please edit documentation in R/serialize.R
 \name{to_list}
 \alias{to_list}
-\title{Convert an instance to plain lists}
+\title{Convert instances to lists}
 \usage{
 to_list(x)
 }
 \arguments{
-\item{x}{An instance, a list, or any other value.}
+\item{x}{An instance or any other value.}
 }
 \value{
-The same shape with every instance replaced by a named list.
+The same structure with instances replaced by named lists.
 }
 \description{
-Recursively, so nested structs come back as nested named lists.
+Converts nested instances recursively; other values keep their shape.
 }
 \examples{
-Pin <- struct("Pin", lat = num[1], lon = num[1])
-Trip <- struct("Trip", from = Pin, to = Pin)
-str(to_list(Trip(from = Pin(lat = 1, lon = 2), to = Pin(lat = 3, lon = 4))))
+Point <- struct("Point", x = num[1], y = num[1])
+Route <- struct("Route", start = Point)
+to_list(Route(start = Point(x = 1, y = 2)))
 }

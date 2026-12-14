@@ -4,7 +4,7 @@
 \alias{$<-.typed_instance}
 \alias{[[<-.typed_instance}
 \alias{[<-.typed_instance}
-\title{Set a field of an instance}
+\title{Set a field on an instance}
 \usage{
 \method{$}{typed_instance}(x, name) <- value
 
@@ -17,25 +17,19 @@
 
 \item{name, i}{A field name.}
 
-\item{value}{The new value.}
+\item{value}{The replacement value.}
 }
 \value{
 A new instance.
 }
 \description{
-The field's type runs on the way in, so an instance cannot become invalid
-after it is built, and a field that was never declared cannot be invented by
-a typo. Assignment returns a new value; instances are not references.
+The new value is checked against the field type. Assignment returns a new
+instance; it does not modify aliases of the original.
 }
 \examples{
-Job <- struct("Job", state = one_of("queued", "done"), tries = int[1])
-j <- Job(state = "queued", tries = 0)
+Job <- struct("Job", state = one_of("queued", "done"))
+j <- Job(state = "queued")
 j$state <- "done"
 j$state
-try(j$state <- "exploded")
-try(j$stat <- "done")
-k <- Job(state = "queued", tries = 0)
-k["tries"] <- 1
-k$tries
-try(k["state"] <- "exploded")
+try(j$state <- "unknown")
 }

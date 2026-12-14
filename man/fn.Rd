@@ -7,58 +7,64 @@
 fn(...)
 }
 \arguments{
-\item{...}{Named arguments (\code{name = type}), an optional \code{~ type} return
-declaration, and exactly one unnamed expression: the body.}
+\item{...}{Named argument types, an optional \code{~ type} return declaration, and
+one unnamed body expression.}
 }
 \value{
 A function of class \code{typed_fn}.
 }
 \description{
-Types sit where R would put defaults, an unnamed formula \code{~ T} declares the
-return type, and the last unnamed expression is the body. Arguments are
-validated and coerced on the way in; the result is validated on the way out,
-so a typed function can neither be called nor return the wrong thing.
+Give each argument a type, optionally declare the return type with \code{~ T},
+then provide the body.
+Arguments are checked and coerced, and the result is checked.
 }
 \details{
-Give \code{...} a type to check every value passed through it -- those are checked
-but not coerced, because \code{...} cannot be rebound. Every bad argument is
-reported in one error.
-
-Checks are compiled once, at definition. Set
-\code{options(rdantic.check = FALSE)} to skip them globally when you no longer
-want to pay for them.
+A typed \code{...} is checked but not coerced.
+Set \code{options(rdantic.check = FALSE)}
+to skip checks globally.
 }
 \examples{
+# arguments: required, with a default, and a default overridden
 greet <- fn(name = chr[1], greeting = chr[1] \%default\% "Hello", ~ chr[1], {
   paste0(greeting, ", ", name, "!")
 })
-greet
 greet("Ada")
-greet("Ada", "Bonjour")
-try(greet(c("Ada", "Bob")))
+greet("Ada", greeting = "Hi")
 
-# the return value is checked too
+# bad input is rejected before the body runs
+try(greet("Ada", 3))
+try(greet(c("Ada", "Bob")))
+try(greet(42))
+try(greet())
+
+# whole numbers are coerced to the declared type
 half <- fn(x = int[1], ~ int[1], { x / 2 })
 half(4)
 try(half(3))
 
-# a typed `...`, and every problem at once
-log_line <- fn(level = one_of("info", "warn"), ... = chr[1], ~ chr[1], {
-  paste0("[", level, "] ", paste(..., collapse = " "))
+# the return value is checked too
+broken <- fn(x = num[1], ~ chr[1], { x * 2 })
+try(broken(21))
+
+# optional arguments
+label <- fn(x = int[1] | NULL, ~ chr[1], {
+  if (is.null(x)) "none" else as.character(x)
 })
-log_line("info", "disk", "full")
-try(log_line("debug", "disk", 3))
+label(NULL)
+label(3)
 
-# structs are types, so they work here as well
-Money <- num[1][. >= 0]
-Item <- struct("Item", qty = int[1][. > 0], price = Money)
-total <- fn(i = Item, ~ Money, { i$qty * i$price })
-total(Item(qty = 3, price = 19.99))
-try(total(list(qty = 0, price = 19.99)))
+# a typed `...` checks every value
+total <- fn(... = num, ~ num[1], { sum(...) })
+total(1, 2, 3)
+try(total(1, "a"))
 
-old <- options(rdantic.check = FALSE)
-half(3)
-options(old)
+# body() is the checking code, fn_body() is the code you wrote
+fn_body(greet)
+
+# checks can be turned off globally
+options(rdantic.check = FALSE)
+greet(42)
+options(rdantic.check = TRUE)
 }
 \seealso{
 \link{primitives}, and \verb{\%default\%} for argument defaults.

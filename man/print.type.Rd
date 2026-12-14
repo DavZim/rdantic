@@ -19,5 +19,14 @@ Print a type
 }
 \examples{
 print(int[1])
-print(one_of("a", "b") \%default\% "a")
+print(int[1][. > 0] \%default\% 1L)
+
+# S7 types list their properties
+if (requireNamespace("S7", quietly = TRUE)) {
+  Point <- S7::new_class(
+    "Point",
+    properties = list(x = S7::class_double, y = S7::class_double)
+  )
+  print(s7_type(Point))
+}
 }

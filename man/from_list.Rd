@@ -2,28 +2,26 @@
 % Please edit documentation in R/struct.R
 \name{from_list}
 \alias{from_list}
-\title{Parse a plain list into a struct}
+\title{Parse a list into a struct}
 \usage{
 from_list(struct, x)
 }
 \arguments{
-\item{struct}{A struct, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{struct}{A struct or value accepted by \code{\link[=as_type]{as_type()}}.}
 
 \item{x}{A named list.}
 }
 \value{
-An instance.
+A struct instance.
 }
 \description{
-The list-shaped counterpart of the constructor: unknown keys are ignored
-unless the struct was declared with \code{.extra = "forbid"}, and nested lists are
-parsed into nested structs.
+Nested lists are parsed as nested structs. Unknown fields are ignored unless
+the struct uses \code{.extra = "forbid"}.
 }
 \examples{
-Msg <- struct("Msg", topic = chr[1], size = int[1])
-from_list(Msg, list(topic = "orders", size = 12))
-from_list(Msg, list(topic = "orders", size = 12, extra = "ignored"))
-try(from_list(Msg, list(topic = "orders")))
+Message <- struct("Message", topic = chr[1], size = int[1])
+from_list(Message, list(topic = "orders", size = 12))
+try(from_list(Message, list(topic = "orders")))
 }
 \seealso{
 \code{\link[=from_json]{from_json()}}, \code{\link[=try_parse]{try_parse()}}

@@ -4,12 +4,15 @@
 \alias{print.typed_instance}
 \title{Print an instance}
 \usage{
-\method{print}{typed_instance}(x, ...)
+\method{print}{typed_instance}(x, ..., max_level = Inf)
 }
 \arguments{
 \item{x}{An instance.}
 
 \item{...}{Ignored.}
+
+\item{max_level}{Maximum nesting depth to expand. The root is level 1, so
+\code{1} summarizes nested values; the default, \code{Inf}, expands all levels.}
 }
 \value{
 \code{x}, invisibly.

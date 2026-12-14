@@ -7,17 +7,15 @@
 no_na(t)
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 }
 \value{
 A type.
 }
 \description{
-R's quietest bug: \code{NA} sails through every arithmetic operator and every
-comparison. \code{no_na(T)} is \code{T} that also refuses \code{NA}.
+\code{no_na(T)} accepts values of type \code{T} only when none are \code{NA}.
 }
 \examples{
 no_na(num)(c(1, 2))
 try(no_na(num)(c(1, NA)))
-try(no_na(chr[1])(NA_character_))
 }

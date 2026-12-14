@@ -2,21 +2,19 @@
 % Please edit documentation in R/type.R
 \name{schema}
 \alias{schema}
-\title{JSON Schema for a type}
+\title{Get a type's JSON Schema}
 \usage{
 schema(t)
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 }
 \value{
-A list matching the JSON Schema shape; pass it to \code{\link[=to_json]{to_json()}}.
+A JSON Schema fragment as a list.
 }
 \description{
-JSON Schema for a type
+Get a type's JSON Schema
 }
 \examples{
 schema(int[1])
-schema(one_of("a", "b"))
-schema(list_of(cpu = int[1]))
 }

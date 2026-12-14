@@ -2,35 +2,27 @@
 % Please edit documentation in R/struct.R
 \name{extend}
 \alias{extend}
-\title{Subclass a struct}
+\title{Extend a struct}
 \usage{
 extend(.parent, ...)
 }
 \arguments{
-\item{.parent}{The struct to extend, or an S7 class.}
+\item{.parent}{A struct or S7 class.}
 
-\item{...}{The subclass's name as the single unnamed string, then extra or
-replacement fields.}
+\item{...}{The child name, then any added or replacement fields.}
 }
 \value{
 A constructor of class \code{typed_struct}.
 }
 \description{
-The child gets the parent's fields plus its own, inherits the parent's class
--- so it is accepted wherever the parent is -- and may retype a parent field
-by repeating its name.
+The child inherits the parent's fields and class. Repeat a field name to
+replace its type.
 }
 \examples{
-Animal <- struct("Animal", name = chr[1], legs = int[1] \%default\% 4L)
+Animal <- struct("Animal", name = chr[1], legs = int[1])
 Bird <- extend(Animal, "Bird", can_fly = lgl[1])
-
 tweety <- Bird(name = "Tweety", legs = 2, can_fly = TRUE)
-tweety
-inherits(tweety, "Animal")
-is_valid(Animal, tweety)
-
-# a child may retype a parent field
-fields(extend(Animal, "Centipede", legs = int[1][. > 50]))
+inherits(tweety, "Animal") # TRUE
 }
 \seealso{
 \code{\link[=struct]{struct()}}, \code{\link[=partial]{partial()}}

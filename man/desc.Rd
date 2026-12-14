@@ -3,46 +3,50 @@
 \name{desc}
 \alias{desc}
 \alias{\%doc\%}
-\title{Attach a description to a type's schema}
+\title{Add a JSON Schema description}
 \usage{
 desc(t, description)
 
 t \%doc\% description
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 
-\item{description}{A single string.}
+\item{description}{One string.}
 }
 \value{
 A type carrying the description.
 }
 \description{
-The description is what \code{\link[=schema]{schema()}} puts under the JSON Schema
-\code{"description"} key -- the pydantic-style docstring for a field. It must be
-the outermost wrapper in a chain (applied after \verb{[n]}, \verb{[expr]}, \code{opt()}/
-\code{|} and \verb{\%default\%}), the same implicit rule \verb{\%default\%} already has,
-because an outer combinator builds its own schema fragment and would
-otherwise discard it. A description added this way replaces, rather than
-duplicates, one \code{\link[=.refined]{.refined()}} wrote automatically.
-}
-\details{
-A struct's own top-level description is set with \code{struct(.description = )}
-instead: \code{desc()} on a whole struct builds a new, unregistered constructor,
-so a \code{\link[=ref]{ref()}} to that struct's name would still see the undescribed one.
-
-Multiline descriptions are dedented: blank first and last lines and the
-indentation shared by every nonblank line are removed. This makes raw
-strings (\code{r"(...)"}) convenient for long prose. Use \code{describe()} to keep
-all of a struct's longer descriptions together after its declaration.
+Sets the type's \code{description} field in \code{\link[=schema]{schema()}}. Apply it after other type
+wrappers.
+\code{desc()} (or \verb{\%doc\%}) describes a single type, e.g. one field of a struct.
+To describe the fields of an existing struct all at once, use \code{\link[=describe]{describe()}}.
+When a struct is handed to an LLM, e.g. with \code{\link[=to_ellmer_type]{to_ellmer_type()}}, the
+descriptions tell the model what to put in each field.
 }
 \examples{
+# operator form
 age <- int[1][. > 0] \%doc\% "Age in years."
 schema(age)$description
 
-Person <- struct("Person",
-  name = chr[1] \%doc\% "Full name of the person.",
-  occupation = opt(chr[1]) \%doc\% "Current job title, or null if unknown."
+# function form, same result
+age <- desc(int[1][. > 0], "Age in years.")
+schema(age)$description
+
+# the description appears in the schema of a struct field
+Person <- struct(
+  "Person",
+  age = desc(
+    int[1],
+    paste(
+      "Age in years.",
+      "This is especially useful for long descriptions."
+    )
+  )
 )
-schema(Person)$properties$occupation
+schema(Person)$properties$age$description
+}
+\seealso{
+\code{\link[=describe]{describe()}} to describe several fields of a struct at once.
 }

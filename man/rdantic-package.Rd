@@ -4,46 +4,60 @@
 \name{rdantic-package}
 \alias{rdantic}
 \alias{rdantic-package}
-\title{rdantic: declared types, checked at the boundary}
+\title{Runtime types for R values}
 \description{
-A proof-of-concept port of pydantic's central idea to R: declare what a value
-is, once, and have it checked where it enters your code, with coercion only
-where nothing can be lost and a complete report where it cannot.
+Declare a type once, then validate values as they enter your code.
 }
 \details{
-Types are ordinary values built from operators R already has:
+Main entry points:
 \itemize{
-\item \link{primitives} -- \code{int}, \code{num}, \code{chr}, \code{lgl}, \code{anything}
-\item \link{datetimes} and \code{\link[=fct]{fct()}} -- \code{date}, \code{datetime}, factors
-\item \code{T[n]} and \code{T[. > 0]} -- length and constraints, see [\verb{[.type}]
-\item \code{A | B}, \code{\link[=opt]{opt()}}, \code{\link[=no_na]{no_na()}}, \code{\link[=one_of]{one_of()}}, \verb{\%default\%}
-\item \code{\link[=list_of]{list_of()}}, \code{\link[=map_of]{map_of()}} and \code{\link[=frame]{frame()}} -- lists, maps and data frames
-\item \code{\link[=struct]{struct()}}, \code{\link[=extend]{extend()}}, \code{\link[=partial]{partial()}} -- records
-\item \code{\link[=fn]{fn()}} -- typed functions
-\item \code{\link[=parse_as]{parse_as()}}, \code{\link[=try_parse]{try_parse()}}, \code{\link[=from_json]{from_json()}}, \code{\link[=to_json]{to_json()}}, \code{\link[=schema]{schema()}}
+\item \link{primitives}, \link{datetimes}, \code{\link[=fct]{fct()}}
+\item \code{\link[=list_of]{list_of()}}, \code{\link[=map_of]{map_of()}}, \code{\link[=frame]{frame()}}, \code{\link[=struct]{struct()}}
+\item \code{\link[=fn]{fn()}}, \code{\link[=parse_as]{parse_as()}}, \code{\link[=try_parse]{try_parse()}}, \code{\link[=from_json]{from_json()}}, \code{\link[=to_json]{to_json()}}, \code{\link[=schema]{schema()}}
 }
 }
 \section{Options}{
 
-\code{rdantic.strict} switches coercion off, so a value must already be the right
-R type. \code{rdantic.check} set to \code{FALSE} skips the checks in \code{\link[=fn]{fn()}}.
+\itemize{
+\item \code{rdantic.strict = TRUE} disables coercion.
+\item \code{rdantic.check = FALSE} disables checks in \code{\link[=fn]{fn()}}.
+}
 }
 
 \examples{
-Order <- struct("Order",
-  id         = int[1][. > 0],
-  qty        = int[1][. > 0],
-  unit_price = num[1][. >= 0],
-  coupon     = num[1][0 <= . & . <= 1] \%default\% 0
-)
+# a struct checks its fields on creation and on assignment
+User <- struct("User", id = int[1], name = chr[1], email = opt(chr[1]))
+u <- User(id = 1, name = "Ada")
+u
+try(User(id = "x", name = "Ada"))
+try(u$id <- "2")
 
-Order(id = 1042, qty = 3, unit_price = 19.99)
-try(Order(id = "1042", qty = 3, unit_price = 19.99, coupon = 1.2))
+# parse_as() throws, try_parse() returns the problems instead
+parse_as(int[1], 3)
+try(parse_as(int[1], 1.5))
+try_parse(int[1], 1.5)
 
-net <- fn(o = Order, ~ num[1][. >= 0], {
-  o$qty * o$unit_price * (1 - o$coupon)
-})
-net(Order(id = 1, qty = 3, unit_price = 19.99))
+# typed functions check arguments and return value
+double <- fn(x = int[1], ~ int[1], { x * 2L })
+double(2)
+try(double("a"))
+
+# JSON in, JSON out, and a JSON Schema
+from_json(User, '{"id": 1, "name": "Ada"}')
+try(from_json(User, '{"id": "a", "name": "Ada"}'))
+to_json(User(id = 1, name = "Ada"))
+to_json(schema(User))
+
+# strict mode turns off coercion
+int(c(1, 2))
+options(rdantic.strict = TRUE)
+try(int(c(1, 2)))
+options(rdantic.strict = FALSE)
+
+# check = FALSE turns off the checks in fn()
+options(rdantic.check = FALSE)
+try(double("a"))
+options(rdantic.check = TRUE)
 }
 \seealso{
 Useful links:
@@ -63,4 +77,3 @@ Authors:
 }
 
 }
-\keyword{internal}

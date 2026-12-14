@@ -2,23 +2,22 @@
 % Please edit documentation in R/type.R
 \name{is_valid}
 \alias{is_valid}
-\title{Does a value satisfy a type?}
+\title{Test whether a value satisfies a type}
 \usage{
 is_valid(t, x)
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 
-\item{x}{The value to test.}
+\item{x}{Value to test.}
 }
 \value{
 \code{TRUE} or \code{FALSE}.
 }
 \description{
-Does a value satisfy a type?
+Test whether a value satisfies a type
 }
 \examples{
 is_valid(int[1], 3)
 is_valid(int[1], 3.5)
-is_valid(chr, letters)
 }

@@ -26,32 +26,55 @@ anything(x)
 null_t(x)
 }
 \arguments{
-\item{x}{The value to validate.}
+\item{x}{Value to validate.}
 }
 \description{
-The four atomic vector types, plus \code{anything} and the null type. Each is an
-ordinary value: call it to validate, subset it with \code{[} to fix a length or
-add a constraint, combine it with \code{|}.
-}
-\details{
-Coercion is lossless only. A whole double becomes an integer and an integer
-becomes a double; \code{1.5} never becomes \code{1L}, \code{"1"} never becomes \code{1}, and a
-classed atomic such as a \code{Date} is never quietly unclassed. Set
-\code{options(rdantic.strict = TRUE)} to switch coercion off entirely.
+Validate atomic vectors. Coercion is limited to lossless conversions; set
+\code{options(rdantic.strict = TRUE)} to disable it.
 }
 \examples{
-int(c(1, 2, 3))   # whole doubles become integers
-num(2L)           # integers become doubles
-chr(factor("a"))  # factors become characters
-lgl(c(TRUE, NA))
-anything(list(1, "a"))
+# whole doubles become integers, nothing gets rounded
+int(c(1, 2))
+try(int(1.5))
 
-try(int(1.5))     # lossy
-try(int("3"))     # strings are never parsed
-try(int(1e10))    # outside integer range
+# integers become doubles
+num(2L)
 
-int[1]            # exactly one integer
-num[. > 0]        # positive doubles
+# strings are never parsed
+try(int("3"))
+try(num("1.5"))
+
+# no implicit conversion between types
+chr("a")
+try(chr(1))
+lgl(TRUE)
+try(lgl(1))
+
+# without [ ] any length is accepted, including zero
+int(integer(0))
+
+# [n] fixes the length
+int[2](c(1, 2))
+try(int[2](1))
+
+# [rule] checks the values, `.` is the value
+num[. > 0](c(1, 2))
+try(num[. > 0](c(1, -2)))
+
+# & combines conditions inside a rule, chained [ ] work too
+num[. > 0 & . < 10](5)
+try(num[. > 0 & . < 10](12))
+try(num[. > 0 & . < 10](-1))
+num[. > 0][. < 10](5)
+try(num[. > 0][. < 10](12))
+int[2][. > 0 & . < 10](c(1, 2))
+try(int[2][. > 0 & . < 10](c(1, 20)))
+
+# | allows alternatives, | NULL makes a value optional
+(int[1] | chr[1])("seven")
+try((int[1] | chr[1])(TRUE))
+(int[1] | NULL)(NULL)
+try((int[1] | NULL)("a"))
 }
 \seealso{
 \link{date}, \code{\link[=fct]{fct()}}, \code{\link[=type_from]{type_from()}}

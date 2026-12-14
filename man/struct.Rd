@@ -2,7 +2,7 @@
 % Please edit documentation in R/struct.R
 \name{struct}
 \alias{struct}
-\title{Define a record type}
+\title{Define a struct type}
 \usage{
 struct(
   .name,
@@ -13,56 +13,81 @@ struct(
 )
 }
 \arguments{
-\item{.name}{The struct's name, as a single string.}
+\item{.name}{A single name for the struct.}
 
-\item{...}{Named fields, one type each.}
+\item{...}{Named fields and their types.}
 
-\item{.description}{The struct's JSON Schema \code{"description"}, or \code{NULL} to
-omit it. Use \code{\link[=desc]{desc()}}/\code{\link{\%doc\%}} for a field's own description instead.}
+\item{.description}{The JSON Schema description, or \code{NULL}.}
 
-\item{.parents}{Set by \code{\link[=extend]{extend()}}; not usually written by hand.}
+\item{.parents}{Parent names, set by \code{\link[=extend]{extend()}}.}
 
-\item{.extra}{\code{"forbid"} rejects unknown keys when parsing a list into this
-struct; the default \code{"ignore"} drops them.}
+\item{.extra}{\code{ignore} drops unknown list fields; \code{forbid} rejects them.}
 }
 \value{
-A constructor of class \code{typed_struct}, which is also a type.
+A constructor of class \code{typed_struct}, also usable as a type.
 }
 \description{
-Returns a constructor with real formals -- so autocomplete works -- which is
-itself a type, so structs nest and can be used anywhere a type can. Instances
-are plain named lists with a class, which means they copy on modify like
-every other R value.
+A struct is a type and a constructor. Its instances are named lists, and a
+plain list can be parsed into one.
 }
 \details{
-Where a struct is expected, a plain list is parsed into it. That is what makes
-JSON input work with no separate JSON mode.
+Redefining a struct with different fields warns only if an earlier \code{\link[=ref]{ref()}}
+had to find it by name in the session-wide lookup.
+Values and refs made earlier keep the old definition.
+Plain use of structs, nesting, \code{\link[=extend]{extend()}} and S7 conversion never warns.
 }
 \examples{
-Account <- struct("Account",
-  id      = int[1][. > 0],
-  email   = chr[1][grepl("@", ., fixed = TRUE)],
-  credit  = num[1][. >= 0] \%default\% 0,
-  closed  = date[1] | NULL
+# define a struct: the printed form lists the fields and defaults
+Account <- struct(
+  "Account",
+  id = int[1],
+  credit = num[1] \%default\% 0,
+  .description = "A customer account."
 )
 Account
+fields(Account)
 
-a <- Account(id = 1, email = "ada@example.org")
-a
+# an instance is a classed named list, missing fields use their default
+a <- Account(id = 1)
 a$credit
+a[["id"]]
+class(a)
+to_list(a)
 
-# every problem at once, each with its path
-try(Account(id = 0, email = "nope"))
+# fields are checked on creation
+try(Account(id = "bad"))
+try(Account(credit = 1))
 
-# fields are checked on assignment, and instances are values
-b <- a
-b$credit <- 10
-c(a$credit, b$credit)
-try(a$balance <- 10)
+# and on assignment
+a$credit <- 5
+try(a$id <- "bad")
 
-# a plain list is parsed
-from_list(Account, list(id = 2, email = "bob@example.org"))
-try(from_list(struct("Shut", x = int[1], .extra = "forbid"), list(x = 1, y = 2)))
+# a plain list is parsed into a struct, unknown keys are ignored
+from_list(Account, list(id = 2, extra = TRUE))
+
+# .extra = "forbid" rejects them
+Strict <- struct("Strict", id = int[1], .extra = "forbid")
+try(from_list(Strict, list(id = 2, extra = TRUE)))
+
+# structs nest, the path shows where a problem is
+Pin <- struct("Pin", lat = num[1], lon = num[1])
+Trip <- struct("Trip", label = chr[1], stops = list_of(Pin))
+Trip(label = "commute", stops = list(list(lat = 52.5, lon = 13.4)))
+try(Trip(label = "commute", stops = list(list(lat = "north", lon = 13.4))))
+
+# errors are conditions of class typed_error, with details in $problems
+err <- tryCatch(Pin(lat = "a", lon = 1), typed_error = identity)
+class(err)
+err$problems[[1]]$path
+
+# if wrong input is routine, don't catch errors
+res <- try_parse(Pin, list(lat = 1, lon = "x"))
+res$ok
+res$problems[[1]]$path
+is_valid(Pin, list(lat = 1, lon = 2))
+
+# the description and types end up in the JSON Schema
+to_json(schema(Account))
 }
 \seealso{
 \code{\link[=extend]{extend()}}, \code{\link[=partial]{partial()}}, \code{\link[=list_of]{list_of()}}, \code{\link[=fields]{fields()}}

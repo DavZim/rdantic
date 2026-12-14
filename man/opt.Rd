@@ -7,17 +7,15 @@
 opt(t)
 }
 \arguments{
-\item{t}{A type, or a struct name.}
+\item{t}{A type or struct name.}
 }
 \value{
 A type.
 }
 \description{
-Shorthand for \code{T | NULL}, and the readable way to write a self-reference or
-a forward reference by name.
+Shorthand for \code{T | NULL}; a string can name a struct.
 }
 \examples{
 opt(int[1])(NULL)
 opt(int[1])(3)
-opt("User")
 }

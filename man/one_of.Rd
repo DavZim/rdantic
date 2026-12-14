@@ -2,30 +2,25 @@
 % Please edit documentation in R/combinators.R
 \name{one_of}
 \alias{one_of}
-\title{Enumeration of literal values}
+\title{Accept one of several literal values}
 \usage{
 one_of(...)
 }
 \arguments{
-\item{...}{The permitted values.}
+\item{...}{Allowed values.}
 }
 \value{
 A type.
 }
 \description{
-Accepts exactly one of the given values and returns it. Comparison is type
-aware: \code{one_of("1", "2")} does not accept the number \code{1}, because \code{\link[=match]{match()}}
-would have stringified it.
+Values must match both the value and its type.
 }
 \examples{
 role <- one_of("admin", "user")
 role("admin")
 try(role("root"))
 try(one_of("1", "2")(1))
-
-one_of("admin", "user") \%default\% "user"
-schema(role)
 }
 \seealso{
-\code{\link[=fct]{fct()}} for the same idea with a factor result.
+\code{\link[=fct]{fct()}} for a factor result.
 }

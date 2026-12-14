@@ -2,24 +2,23 @@
 % Please edit documentation in R/type.R
 \name{parse_as}
 \alias{parse_as}
-\title{Validate a value against a type}
+\title{Validate a value}
 \usage{
 parse_as(t, x)
 }
 \arguments{
-\item{t}{A type, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{t}{A type or value accepted by \code{\link[=as_type]{as_type()}}.}
 
-\item{x}{The value to validate.}
+\item{x}{Value to validate.}
 }
 \value{
 The validated value, possibly coerced.
 }
 \description{
-The same thing as calling the type, but usable when the type arrives in a
-variable. Coercion happens only where nothing can be lost.
+Validates \code{x} against \code{t}.
+Returns the validated value or throws an error.
 }
 \examples{
-parse_as(int, c(1, 2, 3))
-parse_as(list_of(int[1]), list(1, 2))
+parse_as(int, c(1, 2))
 try(parse_as(int[1], "3"))
 }

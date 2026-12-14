@@ -2,39 +2,41 @@
 % Please edit documentation in R/combinators.R
 \name{[.type}
 \alias{[.type}
-\title{Fix a type's length, or add a constraint}
+\title{Set a type's length or add a constraint}
 \usage{
 \method{[}{type}(x, i)
 }
 \arguments{
 \item{x}{A type.}
 
-\item{i}{A length, or an expression in \code{.}.}
+\item{i}{A length or an expression using \code{.}.}
 }
 \value{
 A type.
 }
 \description{
-\code{T[n]} is \code{T} with exactly \code{n} elements. \code{T[expr]}, where \code{expr} mentions
-\code{.}, is \code{T} restricted to values for which the predicate holds elementwise.
-The two chain in any order, and the source text of the predicate becomes
-part of the type's name, so an error states the rule that was broken.
-}
-\details{
-\code{T[1]} is the most useful type in R: most recycling bugs are a vector
-arriving where one value was meant.
+Use \code{T[n]} for exactly \code{n} values and \code{T[expr]} for a predicate on \code{.}.
 }
 \examples{
 int[1](3)
 try(int[1](c(3, 4)))
-
 num[. > 0](c(1, 2))
 try(num[. > 0](c(1, -2)))
 
-small <- int[1][0 < . & . < 10]
-small
-small(7)
-try(small(70))
+# `.` is the whole vector, so length(.) limits the length to a range
+num[length(.) <= 3](c(1, 2))
+try(num[length(.) <= 3](1:4))
 
-chr[1][nchar(.) <= 3]("abc")
+# conditions combine with & and |, and must hold for every element
+num[. > 0 & . < 10](c(1, 9))
+try(num[. > 0 & . < 10](c(1, 11)))
+
+# | accepts values that meet either condition
+num[. < 0 | . > 10](c(-1, 11))
+try(num[. < 0 | . > 10](c(-1, 5)))
+
+# chain a length and a rule, in any order
+num[2][.^2 < 20](c(1, 4))
+try(num[2][.^2 < 20](c(1, 5)))
+try(num[2][.^2 < 20](1))
 }

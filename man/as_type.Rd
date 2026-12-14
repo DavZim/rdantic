@@ -2,9 +2,9 @@
 % Please edit documentation in R/type.R
 \name{as_type}
 \alias{as_type}
-\title{Interpret a value as a type}
+\title{Convert a value to a type}
 \usage{
-as_type(x)
+as_type(x, env = parent.frame())
 }
 \arguments{
 \item{x}{A type, \code{NULL}, a struct name, or an S7 class.}
@@ -13,9 +13,7 @@ as_type(x)
 A type.
 }
 \description{
-Types are values, so most of the API accepts either a type, \code{NULL} (meaning
-the null type), a string (meaning a struct looked up by name) or an S7
-class (see \code{\link[=s7_type]{s7_type()}}).
+Accepts an existing type, \code{NULL}, a struct name, or an S7 class.
 }
 \examples{
 as_type(int)

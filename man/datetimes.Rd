@@ -14,25 +14,29 @@ date(x)
 datetime(x)
 }
 \arguments{
-\item{x}{The value to validate.}
+\item{x}{Value to validate.}
 }
 \description{
-\code{date} accepts \code{Date} vectors, \code{datetime} accepts \code{POSIXct} vectors. Unlike
-numbers, ISO-8601 text \emph{is} parsed, because it is the one unambiguous
-serialisation of an instant -- but never silently to \code{NA}: text that does
-not parse is an error.
+\code{date} accepts \code{Date} values and ISO dates. \code{datetime} accepts \code{POSIXct}
+values and ISO date-times.
 }
 \examples{
+# ISO text is parsed, Date objects pass as they are
 date("2024-05-17")
 date(as.Date("2024-05-17"))
 datetime("2024-05-17T09:30:00")
 
-try(date("17/05/2024"))        # wrong layout, not a silent NA
-try(date(19860))               # a number is not a date
-try(num(Sys.Date()))           # ... and a date is not a number
+# text that does not parse is an error, never a silent NA
+try(date("17/05/2024"))
 
-date[1]                        # exactly one date
+# numbers are not dates, and dates are not numbers
+try(date(19860))
+try(num(Sys.Date()))
+
+# [1] fixes the length, vectors work too
+date[1]
 parse_as(date, c("2024-01-01", "2024-06-30"))
+try(date[1](c("2024-01-01", "2024-06-30")))
 }
 \seealso{
 \link{primitives}, \code{\link[=fct]{fct()}}

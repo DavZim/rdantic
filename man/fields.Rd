@@ -2,22 +2,21 @@
 % Please edit documentation in R/struct.R
 \name{fields}
 \alias{fields}
-\title{Field names of a struct or an instance}
+\title{Get struct field names}
 \usage{
 fields(x)
 }
 \arguments{
-\item{x}{A struct, an instance, an S7 class or object, or anything
-\code{\link[=as_type]{as_type()}} accepts.}
+\item{x}{A struct, instance, S7 class or object, or a value accepted by
+\code{\link[=as_type]{as_type()}}.}
 }
 \value{
-A character vector, in declaration order.
+Field names in declaration order.
 }
 \description{
-Field names of a struct or an instance
+Get struct field names
 }
 \examples{
-Pt <- struct("Pt", x = num[1], y = num[1])
-fields(Pt)
-fields(Pt(x = 1, y = 2))
+Point <- struct("Point", x = num[1], y = num[1])
+fields(Point)
 }

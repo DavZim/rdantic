@@ -13,11 +13,28 @@ typed_fn(x)
 A type.
 }
 \description{
-\code{typed_fn} accepts any function created by \code{\link[=fn]{fn()}}. Use \code{\link[=fn_type]{fn_type()}} when its
-declared argument and return types must match a particular signature.
+Accepts functions created by \code{\link[=fn]{fn()}}. Use \code{\link[=fn_type]{fn_type()}} to check a signature.
 }
 \examples{
-identity_int <- fn(x = int[1], ~ int[1], { x })
-typed_fn(identity_int)
+# functions made by fn() pass
+f <- fn(x = int[1], ~ int[1], { x })
+typed_fn(f)
+
+# plain functions, base functions and other values fail
 try(typed_fn(function(x) x))
+try(typed_fn(mean))
+try(typed_fn(1))
+try(typed_fn(NULL))
+
+# as an argument type: only typed functions are accepted
+apply_to <- fn(f = typed_fn, x = int[1], ~ int[1], { f(x) })
+apply_to(f, 2)
+try(apply_to(function(x) x, 2))
+
+# optional callback
+maybe <- fn(f = typed_fn | NULL, ~ chr[1], {
+  if (is.null(f)) "none" else "set"
+})
+maybe(NULL)
+maybe(f)
 }

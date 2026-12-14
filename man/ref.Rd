@@ -4,25 +4,66 @@
 \alias{ref}
 \title{Refer to a struct by name}
 \usage{
-ref(name)
+ref(name, env = parent.frame())
 }
 \arguments{
-\item{name}{The struct's name.}
+\item{name}{The struct name.}
+
+\item{env}{Where to look for the variable. The default is the calling
+environment.}
 }
 \value{
 A type.
 }
 \description{
-Lets a struct refer to itself, or to one that is defined later. The name is
-resolved on first use and then cached, so redefining a struct in a live
-session cannot silently retype the structs that already refer to it.
+Use a name to refer to a struct defined later or to itself. It resolves on
+first use, then keeps that definition.
+}
+\details{
+The name is looked up like a variable, starting where \code{ref()} was written,
+so the struct must be assigned to a variable of the same name:
+\code{Node <- struct("Node", ...)}.
+If no such variable is found, structs defined elsewhere in the session are
+searched by name.
 }
 \examples{
+# a struct that contains itself: the name "Node" is not defined yet
+# while the struct is being defined, so ref() looks it up later
 Node <- struct("Node", value = int[1], next_ = opt("Node"))
-Node(value = 1, next_ = list(value = 2))
 
-try(parse_as(ref("NeverDefined"), list()))
+# nested lists are parsed into nested Nodes
+n <- Node(value = 1, next_ = list(value = 2, next_ = list(value = 3)))
+class(n$next_)
+n$next_$next_$value
+
+# the check reaches every level, the path shows where it failed
+try(Node(value = 1, next_ = list(value = 2, next_ = list(value = "x"))))
+
+# ref() on its own is a type that points to a struct by name
+ref("Node")(list(value = 5))
+
+# the lookup is local: this Node is not the one above
+local({
+  Node <- struct("Node", label = chr[1], nxt = opt("Node"))
+  Node(label = "a", nxt = list(label = "b"))$nxt$label
+})
+try(ref("Node")(list(value = "a")))
+
+# lists of the same struct, e.g. a tree
+Tree <- struct("Tree", label = chr[1], kids = list_of(ref("Tree")))
+tree <- Tree(
+  label = "root",
+  kids = list(
+    list(label = "a", kids = list()),
+    list(label = "b", kids = list())
+  )
+)
+length(tree$kids)
+try(Tree(label = "root", kids = list(list(label = 1, kids = list()))))
+
+# the name must exist when the type is first used
+try(parse_as(ref("Unknown"), list()))
 }
 \seealso{
-\code{\link[=opt]{opt()}} for the common \code{ref(name) | NULL} case.
+\code{\link[=opt]{opt()}} for the nullable form, \code{ref(name) | NULL}.
 }

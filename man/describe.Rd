@@ -2,40 +2,43 @@
 % Please edit documentation in R/struct.R
 \name{describe}
 \alias{describe}
-\title{Describe a struct and its fields}
+\title{Add descriptions to a struct}
 \usage{
 describe(x, ..., . = NULL)
 }
 \arguments{
 \item{x}{A struct.}
 
-\item{...}{Field descriptions, named for fields in \code{x}.}
+\item{...}{Named descriptions for fields in \code{x}.}
 
-\item{.}{The struct description. When omitted, the existing description is
-preserved.}
+\item{.}{The struct description, or \code{NULL} to keep the current one.}
 }
 \value{
-A new struct definition carrying the descriptions.
+A new struct definition.
 }
 \description{
-Adds JSON Schema descriptions after a struct has been declared. This is
-useful when descriptions are long enough that keeping them beside each type
-would obscure the structure. The returned struct replaces the registered
-definition of the same name, so assign the result back to the original name.
-}
-\details{
-Multiline descriptions are dedented: blank first and last lines and the
-indentation shared by every nonblank line are removed. This makes R raw
-strings convenient for long prose.
+Descriptions appear in \code{\link[=schema]{schema()}}. When the struct is handed to an LLM
+(for example through \code{\link[=to_ellmer_type]{to_ellmer_type()}}), the descriptions are the prompt
+for each field: they tell the model what to put there.
+\code{describe()} describes all fields of a struct at once; use \code{\link[=desc]{desc()}} (or
+\verb{\%doc\%}) to describe a single type, e.g. when defining a field.
+Assign the returned definition back to the struct name.
 }
 \examples{
 User <- struct("DescribedUser", id = int[1], name = chr[1]) |>
-  describe(
-    . = r"(
-      A user returned by the accounts API.
-    )",
-    id = "Stable user identifier.",
-    name = "Full display name."
-  )
-schema(User)
+  describe(. = "An account user.", id = "Stable identifier.")
+schema(User)$description # "An account user."
+schema(User)$properties$id$description
+
+# the same with desc(): one type at a time, while defining the struct
+User2 <- struct(
+  "DescribedUser2",
+  .description = "An account user.",
+  id = desc(int[1], "Stable identifier."),
+  name = chr[1]
+)
+schema(User2)$properties$id$description
+}
+\seealso{
+\code{\link[=desc]{desc()}} for describing a single type.
 }

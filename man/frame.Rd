@@ -2,40 +2,57 @@
 % Please edit documentation in R/containers.R
 \name{frame}
 \alias{frame}
-\title{Data frame type}
+\title{Create a data frame type}
 \usage{
 frame(..., .extra = c("ignore", "forbid"))
 }
 \arguments{
-\item{...}{Named columns, one type each.}
+\item{...}{Named columns and their types.}
 
-\item{.extra}{\code{"ignore"} (default) or \code{"forbid"}, for columns that were not
-declared.}
+\item{.extra}{Whether undeclared columns are ignored or rejected.}
 }
 \value{
 A type.
 }
 \description{
-A data frame with typed columns. Each column is validated as a vector, so
-the usual length and constraint syntax applies to it; a column that comes
-back the wrong length for the number of rows is an error, as is a missing
-column.
-}
-\details{
-While parsing JSON, an array of objects is reshaped into a data frame -- and
-a row that is missing a key is reported by name instead of quietly producing
-a list column.
+Validates each declared column as a vector. When parsing JSON, an array of
+objects is converted to a data frame.
 }
 \examples{
+# data.frame with typed columns
 roster <- frame(id = int, name = chr)
-str(roster(data.frame(id = c(1, 2), name = c("Ada", "Bob"))))
-
+roster(data.frame(id = 1, name = "Ada"))
 try(roster(data.frame(id = 1)))
-try(frame(id = int, .extra = "forbid")(data.frame(id = 1L, junk = 2)))
+try(roster(data.frame(id = 1, name = 2)))
 
-from_json(roster, '[{"id": 1, "name": "Ada"}, {"id": 2, "name": "Bob"}]')
+# whole numbers become integers, column order does not matter
+str(roster(data.frame(name = "Ada", id = 1)))
+
+# empty data.frames are valid, every bad column is reported
+roster(data.frame(id = integer(), name = character()))
+try(roster(data.frame(id = "a", name = 2)))
+
+# the input must be a data.frame
+try(roster(list(id = 1, name = "Ada")))
+
+# columns can have rules
+ids <- frame(id = int[. > 0], name = chr)
+try(ids(data.frame(id = c(1, 0), name = c("Ada", "Bob"))))
+
+# JSON rows become a data.frame
+from_json(roster, '[{"id": 1, "name": "Ada"}]')
 try(from_json(roster, '[{"id": 1}]'))
-nrow(from_json(roster, "[]"))
+
+# undeclared columns are kept, or rejected with .extra = "forbid"
+extra <- data.frame(id = 1, name = "Ada", job = "Engineer")
+roster(extra)
+strict <- frame(id = int, name = chr, .extra = "forbid")
+try(strict(extra))
+
+# a rule on the whole frame can compare columns
+pay <- frame(gross = num, net = num)[all(.$net <= .$gross)]
+pay(data.frame(gross = 100, net = 80))
+try(pay(data.frame(gross = c(100, 50), net = c(80, 90))))
 }
 \seealso{
 \code{\link[=list_of]{list_of()}}

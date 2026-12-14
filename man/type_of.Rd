@@ -2,7 +2,7 @@
 % Please edit documentation in R/problems.R
 \name{type_of}
 \alias{type_of}
-\title{Describe the type of a value the way rdantic names types}
+\title{Describe an R value}
 \usage{
 type_of(x)
 }
@@ -10,17 +10,38 @@ type_of(x)
 \item{x}{Any R value.}
 }
 \value{
-A single string, e.g. \code{"int[3]"}, \code{"<User>"}, \code{"data.frame[2 x 3]"}.
+A string such as \code{"int[3]"} or \code{"data.frame[2 x 3]"}.
 }
 \description{
-Length is part of the description, because in R it is part of the type:
-\code{int[1]} and \code{int[3]} are different shapes with different bugs.
+Includes the value's length in the type name.
 }
 \examples{
+# atomic vectors: type name and length
 type_of(1:3)
-type_of(1.5)
+type_of(c(1.5, 2))
 type_of("a")
-type_of(Sys.Date())
-type_of(data.frame(a = 1:2))
+type_of(c(TRUE, NA))
+type_of(character(0))
+
+# NULL and lists
 type_of(NULL)
+type_of(list(1, 2))
+type_of(list(a = 1))
+
+# dates, factors and data frames
+type_of(Sys.Date())
+type_of(Sys.time())
+type_of(factor(c("a", "b")))
+type_of(data.frame(a = 1:2))
+
+# structs show their name
+Point <- struct("Point", x = num[1], y = num[1])
+type_of(Point(x = 1, y = 2))
+
+# other classes use their first class name
+type_of(1i)
+type_of(as.raw(1))
+
+# this is the "got" part of error messages
+try(int[2](1.5))
 }

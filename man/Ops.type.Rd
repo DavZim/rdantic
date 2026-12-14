@@ -2,27 +2,23 @@
 % Please edit documentation in R/combinators.R
 \name{Ops.type}
 \alias{Ops.type}
-\title{Union of two types}
+\title{Combine two types}
 \usage{
 \method{Ops}{type}(e1, e2)
 }
 \arguments{
-\item{e1, e2}{Types, or anything \code{\link[=as_type]{as_type()}} accepts.}
+\item{e1, e2}{Types or values accepted by \code{\link[=as_type]{as_type()}}.}
 }
 \value{
 A type.
 }
 \description{
-\code{A | B} accepts either. \code{T | NULL} is the idiom for an optional value.
-Every other operator is an error, so a typo cannot silently produce
-something that is not a type.
+\code{A | B} accepts values matching either type.
+Use \code{T | NULL} for nullable values.
 }
 \examples{
 either <- int[1] | chr[1]
-either(7)
 either("seven")
 try(either(TRUE))
-
 (int[1] | NULL)(NULL)
-try(int[1] + chr[1])
 }

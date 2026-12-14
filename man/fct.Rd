@@ -7,27 +7,29 @@
 fct(...)
 }
 \arguments{
-\item{...}{The levels, in order.}
+\item{...}{Allowed levels, in order.}
 }
 \value{
 A type.
 }
 \description{
-\code{fct(a, b, ...)} accepts a factor with exactly those levels, and promotes
-character input whose values are all among them. \code{fct()} with no arguments
-accepts any factor and never coerces.
-}
-\details{
-Use \code{\link[=one_of]{one_of()}} when you want a plain string out, and \code{fct()} when you want a
-factor with a fixed, ordered level set.
+With levels, accepts factors with those levels and converts matching strings.
+Without levels, accepts factors without converting.
 }
 \examples{
+# a fixed, ordered set of levels
 size <- fct("low", "mid", "high")
 size("mid")
+
+# matching text is converted, the levels stay as declared
 levels(size(c("high", "low")))
 try(size("enormous"))
 
+# without levels, any factor passes and nothing is converted
 fct()(factor("anything"))
+try(fct()("anything"))
+
+# the levels end up in the JSON Schema
 schema(size)
 }
 \seealso{

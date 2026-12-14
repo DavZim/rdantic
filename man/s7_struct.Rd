@@ -13,63 +13,55 @@ s7_struct(
 )
 }
 \arguments{
-\item{.name}{The class's name, as a single string.}
+\item{.name}{A single class name.}
 
-\item{...}{Named fields, one type each.}
+\item{...}{Named fields and their types.}
 
-\item{.description}{The JSON Schema \code{"description"} for \code{\link[=schema]{schema()}}, or
-\code{NULL} to omit it.}
+\item{.description}{The JSON Schema description, or \code{NULL}.}
 
-\item{.parent}{An S7 class to inherit from, or \code{NULL}. Its properties are
-inherited as typed fields.}
+\item{.parent}{An S7 parent class, or \code{NULL}.}
 
-\item{.extra}{\code{"forbid"} rejects unknown keys when parsing a list into the
-class; the default \code{"ignore"} drops them.}
+\item{.extra}{\code{ignore} drops unknown input fields; \code{forbid} rejects them.}
 }
 \value{
 An S7 class.
 }
 \description{
-\code{\link[=struct]{struct()}} with an S7 class as the result: the fields are declared exactly
-as they would be for a struct, and what comes back is a real S7 class whose
-properties validate -- and coerce -- through those types on construction and
-on \verb{@<-}, raising the usual \code{typed_error}.
-}
-\details{
-Unlike \code{\link[=struct]{struct()}}, the name is \emph{not} registered, so \code{\link[=ref]{ref()}} and \code{opt("Name")}
-will not resolve it: a name in that registry means something that builds
-instances, and this builds S7 objects. Pass the class itself instead -- it
-is a value, and a type.
+Fields use rdantic types and are checked on construction and property
+assignment. Use \code{\link[=as_s7_class]{as_s7_class()}} to convert an existing struct instead.
 }
 \examples{
 if (requireNamespace("S7", quietly = TRUE)) {
-  library(S7)   # for `@`, which S7 supplies on R < 4.3
+  library(S7)
+  Account <- s7_struct("Account", id = int[1], credit = num[1] \%default\% 0)
+  account <- Account(id = 1)
+  account@credit # 0, the default
+  account@credit <- 10L # stored as double
+  typeof(account@credit)
+  try(account@id <- "bad")
 
-  Account <- s7_struct("Account",
-    id     = int[1][. > 0],
-    email  = chr[1][grepl("@", ., fixed = TRUE)],
-    credit = num[1][. >= 0] \%default\% 0
+  # cross-field checks: put an S7 validator on a parent class
+  RangeBase <- new_class(
+    "RangeBase",
+    abstract = TRUE,
+    validator = function(self) if (self@lo > self@hi) "lo must be <= hi"
   )
+  Range <- s7_struct(
+    "Range",
+    lo = num[1],
+    hi = num[1],
+    .parent = RangeBase
+  )
+  Range(lo = 1, hi = 3)
+  try(Range(lo = "a", hi = 1)) # field types: rdantic
+  try(Range(lo = 3, hi = 1)) # relation between fields: S7 validator
 
-  a <- Account(id = 1, email = "ada@example.org")
-  a@credit
-
-  a@credit <- 10L   # coerced to double, exactly as rdantic would
-  typeof(a@credit)
-
-  try(a@id <- 0)
-  try(Account(id = 1))
-
-  # it is a type, so it parses, validates and describes itself
-  from_json(Account, '{"id": 2, "email": "bob@example.org"}')
-  schema(Account)$required
-
-  Premium <- s7_struct("Premium", tier = one_of("gold", "silver"),
-                       .parent = Account)
-  S7_inherits(Premium(id = 1, email = "a@b.org", tier = "gold"), Account)
+  # the pure rdantic version of the same check uses a rule on a struct
+  RangeR <- struct("Range", lo = num[1], hi = num[1])[.$lo <= .$hi]
+  from_list(RangeR, list(lo = 1, hi = 3))
+  try(from_list(RangeR, list(lo = 3, hi = 1)))
 }
 }
 \seealso{
-\code{\link[=as_s7_class]{as_s7_class()}} to convert an existing struct, \code{\link[=struct]{struct()}} for the
-plain-list equivalent.
+\code{\link[=as_s7_class]{as_s7_class()}}, \code{\link[=struct]{struct()}}
 }
