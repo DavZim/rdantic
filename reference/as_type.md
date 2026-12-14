@@ -14,6 +14,10 @@ as_type(x, env = parent.frame())
 
   A type, `NULL`, a struct name, or an S7 class.
 
+- env:
+
+  Environment used to look up a struct name.
+
 ## Value
 
 A type.

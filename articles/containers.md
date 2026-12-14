@@ -376,10 +376,9 @@ str(limits(list(cpu = 4, memory = 16, gpu = 1)))
 #>  $ memory: int 16
 
 # strict: no coercion, every element must already have the right type
-options(rdantic.strict = TRUE)
-limits(list(cpu = 4, memory = 16))
-#> Error:
-#> ! 2 validation problems in list_of(cpu, memory)
+old <- options(rdantic.strict = TRUE)
+try(limits(list(cpu = 4, memory = 16)))
+#> Error : 2 validation problems in list_of(cpu, memory)
 #>   $cpu     expected int[1], got num[1] 4  -- rdantic.strict = TRUE, so no coercion was attempted
 #>   $memory  expected int[1], got num[1] 16  -- rdantic.strict = TRUE, so no coercion was attempted
 limits(list(cpu = 4L, memory = 16L))
@@ -394,7 +393,7 @@ str(limits(list(cpu = 4L, memory = 16L, gpu = 1L)))
 #> List of 2
 #>  $ cpu   : int 4
 #>  $ memory: int 16
-options(rdantic.strict = FALSE)
+options(old)
 
 # .extra = "forbid": unknown keys are errors
 list_of(cpu = int[1], .extra = "forbid")(list(cpu = 4, gpu = 1))

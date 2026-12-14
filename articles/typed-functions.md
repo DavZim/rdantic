@@ -158,14 +158,13 @@ call. To skip them, for example in a hot loop:
 
 half <- fn(x = int[1], ~ int[1], { x / 2 })
 
-half(3)
-#> Error:
-#> ! 1 validation problem in half()
+try(half(3))
+#> Error : 1 validation problem in half()
 #>   <return>  expected int[1], got num[1] 1.5  -- not a whole number
-options(rdantic.check = FALSE)
+old <- options(rdantic.check = FALSE)
 half(3)   # no error
 #> [1] 1.5
-options(rdantic.check = TRUE)
+options(old)
 ```
 
 ## Functions as arguments and results

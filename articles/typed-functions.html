@@ -221,14 +221,13 @@ per call. To skip them, for example in a hot loop:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">half</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fn.html">fn</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">int</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="op">~</span> <span class="va">int</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="op">{</span> <span class="va">x</span> <span class="op">/</span> <span class="fl">2</span> <span class="op">}</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">half</span><span class="op">(</span><span class="fl">3</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #BBBB00; font-weight: bold;">Error</span><span style="font-weight: bold;">:</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> 1 validation problem in half()</span></span>
+<span><span class="kw"><a href="https://rdrr.io/r/base/try.html" class="external-link">try</a></span><span class="op">(</span><span class="fu">half</span><span class="op">(</span><span class="fl">3</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Error : 1 validation problem in half()</span></span>
 <span><span class="co">#&gt;   &lt;return&gt;  expected int[1], got num[1] 1.5  -- not a whole number</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>rdantic.check <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">old</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>rdantic.check <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu">half</span><span class="op">(</span><span class="fl">3</span><span class="op">)</span>   <span class="co"># no error</span></span>
 <span><span class="co">#&gt; [1] 1.5</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>rdantic.check <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span><span class="va">old</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="functions-as-arguments-and-results">Functions as arguments and results<a class="anchor" aria-label="anchor" href="#functions-as-arguments-and-results"></a>

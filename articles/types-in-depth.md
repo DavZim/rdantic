@@ -82,12 +82,11 @@ With `options(rdantic.strict = TRUE)` nothing is converted:
 
 ``` r
 
-options(rdantic.strict = TRUE)
-int(1)
-#> Error:
-#> ! 1 validation problem in int
+old <- options(rdantic.strict = TRUE)
+try(int(1))
+#> Error : 1 validation problem in int
 #>   <value>  expected int, got num[1] 1  -- rdantic.strict = TRUE, so no coercion was attempted
-options(rdantic.strict = FALSE)
+options(old)
 ```
 
 ## Length
