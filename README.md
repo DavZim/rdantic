@@ -361,6 +361,22 @@ hex("green")
 #> Error:
 #> ! 1 validation problem in hex
 #>   <value>  expected hex, got chr[1] "green"
+
+# a typed function works as the predicate too, and checks its own input
+hex <- type_from(
+  "hex",
+  fn(x = chr[1], ~ lgl[1], { grepl("^#[0-9a-f]{6}$", x) })
+)
+hex("#00ff99")
+#> [1] "#00ff99"
+hex("green")
+#> Error:
+#> ! 1 validation problem in hex
+#>   <value>  expected hex, got chr[1] "green"
+hex(42)
+#> Error:
+#> ! 1 validation problem in test()
+#>   x  expected chr[1], got num[1] 42
 ```
 
 More in
@@ -691,39 +707,42 @@ type ellmer expects, and the same struct validates the answer too.
 ``` r
 library(ellmer)
 
-Person <- struct("Person",
-  .description = "Note this becomes part of the prompt so you can explain what you need!",
-  name = chr[1]          %doc% "Full name",
-  age  = int[1][. > 0]   %doc% "Age in years"
+AgeName <- struct(
+  .name = "AgeName",
+  .description = "A person's age and name",
+  age  = int[1][. > 0] | NULL,
+  name = (chr[1] | NULL) %doc% "First name, written in FuNnY cApTiOn"
 )
 
 # any ellmer chat object works
 chat <- chat_openai()
 
-# the model is told the shape of Person and answers in that shape
+# the model is told the shape of AgeName and answers in that shape
 answer <- chat$chat_structured(
-  "Bob is 30 years old",
-  type = to_ellmer_type(Person)
+  "My name is Bob and I'm 30 years old",
+  type = to_ellmer_type(AgeName)
 )
 answer
-#> $name
-#> [1] "Bob"
-#>
 #> $age
 #> [1] 30
+#>
+#> $name
+#> [1] "bOb"
 
 # the same struct validates the answer
-from_list(Person, answer)
-#> <Person>
-#>   name : "Bob"
+from_list(AgeName, answer)
+#> <AgeName>
 #>   age  : 30L
+#>   name : "bOb"
 
-# or in one go:
-
+# the model only sees the type, rdantic enforces the rule (age > 0)
 answer <- chat$chat_structured(
-  "Bob is 30 years old",
-  type = to_ellmer_type(Person)
-) |> from_list(struct = Person)
+  "My name is Alice and I'm -5 years old",
+  type = to_ellmer_type(AgeName)
+)
+from_list(AgeName, answer)
+#> Error: 1 validation problem in AgeName
+#>   $age  expected int[1][. > 0] | NULL, got int[1] -5L
 ```
 
 More in
@@ -750,8 +769,8 @@ More in
 | integer, double, string, logical | `int`, `num`, `chr`, `lgl`                                         |
 | exactly n elements               | `T[n]`                                                             |
 | a rule                           | `T[. > 0]`, `chr[1][nchar(.) < 20]`                                |
-| optional                         | `T \\| NULL`, `opt(T)`                                             |
-| either                           | `A \\| B`                                                          |
+| optional                         | `T \| NULL`, `opt(T)`                                              |
+| either                           | `A \| B`                                                           |
 | enum                             | `one_of("a", "b")`                                                 |
 | default                          | `T %default% value`                                                |
 | no `NA`                          | `no_na(T)`                                                         |

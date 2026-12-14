@@ -111,7 +111,7 @@ to_json(Pin(lat = 1, lon = 2, name = "Pin"))
 | `class_list` | `list_of(anything)` |
 | `class_Date`, `class_POSIXct` | `date`, `datetime` |
 | `class_data.frame` | any data frame |
-| `new_union()` | `A \| B` |
+| `new_union()` | `A | B` |
 | another S7 class | that class |
 | anything else | `anything` |
 
