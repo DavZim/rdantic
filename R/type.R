@@ -63,6 +63,7 @@ new_type <- function(name, validate, schema = function() list(), ...) {
 #' Accepts an existing type, `NULL`, a struct name, or an S7 class.
 #'
 #' @param x A type, `NULL`, a struct name, or an S7 class.
+#' @param env Environment used to look up a struct name.
 #' @return A type.
 #' @export
 #' @examples

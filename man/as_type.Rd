@@ -8,6 +8,8 @@ as_type(x, env = parent.frame())
 }
 \arguments{
 \item{x}{A type, \code{NULL}, a struct name, or an S7 class.}
+
+\item{env}{Environment used to look up a struct name.}
 }
 \value{
 A type.

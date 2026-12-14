@@ -65,9 +65,9 @@ lgl(1)
 With `options(rdantic.strict = TRUE)` nothing is converted:
 
 ```{r, error = TRUE}
-options(rdantic.strict = TRUE)
-int(1)
-options(rdantic.strict = FALSE)
+old <- options(rdantic.strict = TRUE)
+try(int(1))
+options(old)
 ```
 
 ## Length

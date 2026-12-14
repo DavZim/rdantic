@@ -114,10 +114,10 @@ To skip them, for example in a hot loop:
 ```{r, error = TRUE}
 half <- fn(x = int[1], ~ int[1], { x / 2 })
 
-half(3)
-options(rdantic.check = FALSE)
+try(half(3))
+old <- options(rdantic.check = FALSE)
 half(3)   # no error
-options(rdantic.check = TRUE)
+options(old)
 ```
 
 ## Functions as arguments and results

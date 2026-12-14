@@ -226,13 +226,13 @@ limits <- list_of(cpu = int[1], memory = int[1])
 str(limits(list(cpu = 4, memory = 16, gpu = 1)))
 
 # strict: no coercion, every element must already have the right type
-options(rdantic.strict = TRUE)
-limits(list(cpu = 4, memory = 16))
+old <- options(rdantic.strict = TRUE)
+try(limits(list(cpu = 4, memory = 16)))
 limits(list(cpu = 4L, memory = 16L))
 
 # strict still drops unknown keys
 str(limits(list(cpu = 4L, memory = 16L, gpu = 1L)))
-options(rdantic.strict = FALSE)
+options(old)
 
 # .extra = "forbid": unknown keys are errors
 list_of(cpu = int[1], .extra = "forbid")(list(cpu = 4, gpu = 1))
