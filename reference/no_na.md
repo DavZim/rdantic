@@ -1,7 +1,6 @@
 # Reject missing values
 
-R's quietest bug: `NA` sails through every arithmetic operator and every
-comparison. `no_na(T)` is `T` that also refuses `NA`.
+`no_na(T)` accepts values of type `T` only when none are `NA`.
 
 ## Usage
 
@@ -13,9 +12,8 @@ no_na(t)
 
 - t:
 
-  A type, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A type or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 ## Value
 
@@ -29,7 +27,4 @@ no_na(num)(c(1, 2))
 try(no_na(num)(c(1, NA)))
 #> Error : 1 validation problem in no_na(num)
 #>   <value>  expected no_na(num), got num[2]  -- contains NA
-try(no_na(chr[1])(NA_character_))
-#> Error : 1 validation problem in no_na(chr[1])
-#>   <value>  expected no_na(chr[1]), got chr[1] NA_character_  -- contains NA
 ```

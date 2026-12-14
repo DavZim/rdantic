@@ -26,14 +26,10 @@ A named list.
 ## Examples
 
 ``` r
-as.list(struct("Rgb", r = int[1], g = int[1], b = int[1])(r = 1, g = 2, b = 3))
-#> $r
-#> [1] 1
-#> 
-#> $g
-#> [1] 2
-#> 
-#> $b
-#> [1] 3
-#> 
+Rgb <- struct("Rgb", r = int[1], g = int[1], b = int[1])
+as.list(Rgb(r = 1, g = 2, b = 3)) |> str()
+#> List of 3
+#>  $ r: int 1
+#>  $ g: int 2
+#>  $ b: int 3
 ```

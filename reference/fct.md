@@ -1,8 +1,7 @@
 # Factor type
 
-`fct(a, b, ...)` accepts a factor with exactly those levels, and
-promotes character input whose values are all among them. `fct()` with
-no arguments accepts any factor and never coerces.
+With levels, accepts factors with those levels and converts matching
+strings. Without levels, accepts factors without converting.
 
 ## Usage
 
@@ -14,17 +13,11 @@ fct(...)
 
 - ...:
 
-  The levels, in order.
+  Allowed levels, in order.
 
 ## Value
 
 A type.
-
-## Details
-
-Use [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md)
-when you want a plain string out, and `fct()` when you want a factor
-with a fixed, ordered level set.
 
 ## See also
 
@@ -34,19 +27,28 @@ with a fixed, ordered level set.
 ## Examples
 
 ``` r
+# a fixed, ordered set of levels
 size <- fct("low", "mid", "high")
 size("mid")
 #> [1] mid
 #> Levels: low mid high
+
+# matching text is converted, the levels stay as declared
 levels(size(c("high", "low")))
 #> [1] "low"  "mid"  "high"
 try(size("enormous"))
 #> Error : 1 validation problem in fct("low", "mid", "high")
 #>   <value>  expected fct("low", "mid", "high"), got chr[1] "enormous"  -- levels are low, mid, high
 
+# without levels, any factor passes and nothing is converted
 fct()(factor("anything"))
 #> [1] anything
 #> Levels: anything
+try(fct()("anything"))
+#> Error : 1 validation problem in fct()
+#>   <value>  expected fct(), got chr[1] "anything"
+
+# the levels end up in the JSON Schema
 schema(size)
 #> $type
 #> [1] "array"

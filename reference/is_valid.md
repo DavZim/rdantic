@@ -1,6 +1,6 @@
-# Does a value satisfy a type?
+# Test whether a value satisfies a type
 
-Does a value satisfy a type?
+Test whether a value satisfies a type
 
 ## Usage
 
@@ -12,13 +12,12 @@ is_valid(t, x)
 
 - t:
 
-  A type, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A type or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 - x:
 
-  The value to test.
+  Value to test.
 
 ## Value
 
@@ -31,6 +30,4 @@ is_valid(int[1], 3)
 #> [1] TRUE
 is_valid(int[1], 3.5)
 #> [1] FALSE
-is_valid(chr, letters)
-#> [1] TRUE
 ```

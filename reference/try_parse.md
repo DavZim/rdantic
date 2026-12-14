@@ -1,8 +1,6 @@
 # Validate without throwing
 
-For input that is expected to be wrong sometimes – a web form, an
-upload, a config file – where you want to collect the problems rather
-than abort.
+Validate without throwing
 
 ## Usage
 
@@ -14,18 +12,16 @@ try_parse(t, x)
 
 - t:
 
-  A type, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A type or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 - x:
 
-  The value to validate.
+  Value to validate.
 
 ## Value
 
-A list with `ok`, `value` and `problems` (a list of
-`{path, expected, got, hint}` records).
+A list with `ok`, `value`, and `problems`.
 
 ## Examples
 
@@ -40,9 +36,9 @@ try_parse(int[1], 1)
 #> $problems
 #> list()
 #> 
-r <- try_parse(int[1], "x")
-r$ok
+result <- try_parse(int[1], "x")
+result$ok
 #> [1] FALSE
-r$problems[[1]]$hint
+result$problems[[1]]$hint # Why validation failed
 #> [1] "strings are never parsed implicitly"
 ```

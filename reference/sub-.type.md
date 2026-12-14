@@ -1,10 +1,6 @@
-# Fix a type's length, or add a constraint
+# Set a type's length or add a constraint
 
-`T[n]` is `T` with exactly `n` elements. `T[expr]`, where `expr`
-mentions `.`, is `T` restricted to values for which the predicate holds
-elementwise. The two chain in any order, and the source text of the
-predicate becomes part of the type's name, so an error states the rule
-that was broken.
+Use `T[n]` for exactly `n` values and `T[expr]` for a predicate on `.`.
 
 ## Usage
 
@@ -21,16 +17,11 @@ x[i]
 
 - i:
 
-  A length, or an expression in `.`.
+  A length or an expression using `.`.
 
 ## Value
 
 A type.
-
-## Details
-
-`T[1]` is the most useful type in R: most recycling bugs are a vector
-arriving where one value was meant.
 
 ## Examples
 
@@ -40,22 +31,40 @@ int[1](3)
 try(int[1](c(3, 4)))
 #> Error : 1 validation problem in int[1]
 #>   <value>  expected int[1], got num[2]  -- length is 2, not 1
-
 num[. > 0](c(1, 2))
 #> [1] 1 2
 try(num[. > 0](c(1, -2)))
 #> Error : 1 validation problem in num[. > 0]
 #>   <value>  expected num[. > 0], got num[2]  -- fails at element 2
 
-small <- int[1][0 < . & . < 10]
-small
-#> <type> int[1][0 < . & . < 10]
-small(7)
-#> [1] 7
-try(small(70))
-#> Error : 1 validation problem in int[1][0 < . & . < 10]
-#>   <value>  expected int[1][0 < . & . < 10], got num[1] 70
+# `.` is the whole vector, so length(.) limits the length to a range
+num[length(.) <= 3](c(1, 2))
+#> [1] 1 2
+try(num[length(.) <= 3](1:4))
+#> Error : 1 validation problem in num[length(.) <= 3]
+#>   <value>  expected num[length(.) <= 3], got int[4]
 
-chr[1][nchar(.) <= 3]("abc")
-#> [1] "abc"
+# conditions combine with & and |, and must hold for every element
+num[. > 0 & . < 10](c(1, 9))
+#> [1] 1 9
+try(num[. > 0 & . < 10](c(1, 11)))
+#> Error : 1 validation problem in num[. > 0 & . < 10]
+#>   <value>  expected num[. > 0 & . < 10], got num[2]  -- fails at element 2
+
+# | accepts values that meet either condition
+num[. < 0 | . > 10](c(-1, 11))
+#> [1] -1 11
+try(num[. < 0 | . > 10](c(-1, 5)))
+#> Error : 1 validation problem in num[. < 0 | . > 10]
+#>   <value>  expected num[. < 0 | . > 10], got num[2]  -- fails at element 2
+
+# chain a length and a rule, in any order
+num[2][.^2 < 20](c(1, 4))
+#> [1] 1 4
+try(num[2][.^2 < 20](c(1, 5)))
+#> Error : 1 validation problem in num[2][.^2 < 20]
+#>   <value>  expected num[2][.^2 < 20], got num[2]  -- fails at element 2
+try(num[2][.^2 < 20](1))
+#> Error : 1 validation problem in num[2][.^2 < 20]
+#>   <value>  expected num[2][.^2 < 20], got num[1] 1  -- length is 1, not 2
 ```

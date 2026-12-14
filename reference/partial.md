@@ -1,8 +1,7 @@
-# Make every field of a struct optional
+# Make a partial struct
 
-For PATCH-shaped input, where only the supplied keys mean anything.
-Defaults are dropped as well as requirements, so "not supplied" stays
-distinguishable from "set to the default".
+All fields become optional and defaults are removed. A missing field
+stays `NULL` rather than taking the original default.
 
 ## Usage
 
@@ -14,11 +13,11 @@ partial(.parent, .name = paste0("Partial", .spec(as_type(.parent))$name))
 
 - .parent:
 
-  The struct to weaken, or an S7 class.
+  A struct or S7 class.
 
 - .name:
 
-  The new struct's name.
+  The new struct name.
 
 ## Value
 
@@ -32,17 +31,9 @@ A constructor of class `typed_struct`.
 ## Examples
 
 ``` r
-Post <- struct("Post", title = chr[1], body = chr[1], draft = lgl[1] %default% TRUE)
+Post <- struct("Post", title = chr[1], draft = lgl[1] %default% TRUE)
 PostPatch <- partial(Post)
-PostPatch
-#> <struct> PartialPost
-#>   title : chr[1] | NULL
-#>   body  : chr[1] | NULL
-#>   draft : lgl[1] | NULL
-
 patch <- PostPatch(title = "New title")
-patch$title
-#> [1] "New title"
-patch$draft          # NULL, not the default
+patch$draft # NULL, not TRUE
 #> NULL
 ```

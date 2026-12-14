@@ -13,65 +13,63 @@ library(rdantic)
 #>     date
 ```
 
-Most custom rules fit inside
-[`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md)
-([`vignette("types-in-depth")`](https://davzim.github.io/rdantic/articles/types-in-depth.md)):
-a predicate, an optional coercion, and rdantic looks after the problem
-format for you. This vignette covers
-[`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md),
-the lower-level constructor that everything else in the package – `int`,
-[`list_of()`](https://davzim.github.io/rdantic/reference/list_of.md),
-[`struct()`](https://davzim.github.io/rdantic/reference/struct.md),
-[`fn()`](https://davzim.github.io/rdantic/reference/fn.md) – is itself
-built from, for when a type needs full control over its validation and
-its JSON Schema fragment.
-
-## What a type actually is
-
-A type is a closure that validates a value, carrying a `spec` attribute
-describing it (`name`, `validate`, `schema`, and whatever else the
-constructor stored). Calling a type runs
-[`validate()`](https://rconsortium.github.io/S7/reference/validate.html);
-printing it, or asking
-[`schema()`](https://davzim.github.io/rdantic/reference/schema.md) for
-its JSON Schema, reads the rest of the spec.
+Most custom types need only
+[`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md):
+a predicate and maybe a coercion (see
+[`vignette("types-in-depth")`](https://davzim.github.io/rdantic/articles/types-in-depth.md)).
 [`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md)
-is how that closure gets built:
+is the lower-level constructor that `int`,
+[`list_of()`](https://davzim.github.io/rdantic/reference/list_of.md) and
+[`struct()`](https://davzim.github.io/rdantic/reference/struct.md) are
+built with. Use it when you want your own error message or your own JSON
+Schema.
+
+## A type is a closure
+
+A type is a function that validates a value, with a `spec` attribute
+holding its name and schema. `validate(x, path)` returns the value,
+converted if needed, or a problem. `path` is where the value sits (for
+example `$user$id`), so nested errors point to the right place.
 
 ``` r
 
 even <- new_type(
   "even",
   validate = function(x, path) {
-    if (is.numeric(x) && all(x %% 2 == 0)) x else rdantic:::.bad(path, "even", type_of(x))
+    if (!is.numeric(x)) return(problem(path, "even", type_of(x)))
+    if (any(x %% 2 != 0)) {
+      return(problem(path, "even", type_of(x), "use an even number"))
+    }
+    x
   },
   schema = function() list(type = "integer", multipleOf = 2)
 )
-even
-#> <type> even
+
 even(c(2, 4))
 #> [1] 2 4
 ```
+
+`problem(path, expected, got, hint)` creates the problem message.
+[`type_of()`](https://davzim.github.io/rdantic/reference/type_of.md)
+describes a value the way rdantic’s own messages do:
 
 ``` r
 
 even(3)
 #> Error:
 #> ! 1 validation problem in even
-#>   <value>  expected even, got num[1]
+#>   <value>  expected even, got num[1]  -- use an even number
 ```
 
-`validate` receives the value and the `path` at which it appears (so an
-error nested inside a struct or a list reports the right location) and
-returns either the – possibly coerced – value, or a problem record built
-by rdantic’s internal helpers.
-[`type_of()`](https://davzim.github.io/rdantic/reference/type_of.md)
-(exported, used above) renders a value the way rdantic names types in
-its own error messages, so a custom type’s errors read the same as a
-built-in one’s.
+The type works in structs, unions and everywhere else:
 
 ``` r
 
+Slot <- struct("Slot", n = even)
+Slot(n = 3)
+#> Error:
+#> ! 1 validation problem in Slot
+#>   $n  expected even, got num[1]  -- use an even number
 schema(even)
 #> $type
 #> [1] "integer"
@@ -80,17 +78,11 @@ schema(even)
 #> [1] 2
 ```
 
-## When to reach for this vs. `type_from()`
+## Which one?
 
 | Need | Use |
 |----|----|
-| A predicate, maybe a coercion, default JSON Schema shape | [`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md) |
-| Full control over the problem message, or a custom JSON Schema fragment | [`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md) |
-| A restricted set of exact values | [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md) |
-| A record with named fields | [`struct()`](https://davzim.github.io/rdantic/reference/struct.md) |
-
-In practice
-[`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md)
-is rarely needed directly – it exists so the rest of rdantic can be
-implemented in terms of it, and remains available for the rare case a
-project’s own domain type needs the same level of control.
+| a predicate, maybe a coercion | [`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md) |
+| own message or JSON Schema | [`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md) |
+| exact values | [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md) |
+| a record | [`struct()`](https://davzim.github.io/rdantic/reference/struct.md) |

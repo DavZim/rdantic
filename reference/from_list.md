@@ -1,8 +1,7 @@
-# Parse a plain list into a struct
+# Parse a list into a struct
 
-The list-shaped counterpart of the constructor: unknown keys are ignored
-unless the struct was declared with `.extra = "forbid"`, and nested
-lists are parsed into nested structs.
+Nested lists are parsed as nested structs. Unknown fields are ignored
+unless the struct uses `.extra = "forbid"`.
 
 ## Usage
 
@@ -14,9 +13,8 @@ from_list(struct, x)
 
 - struct:
 
-  A struct, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A struct or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 - x:
 
@@ -24,7 +22,7 @@ from_list(struct, x)
 
 ## Value
 
-An instance.
+A struct instance.
 
 ## See also
 
@@ -34,16 +32,13 @@ An instance.
 ## Examples
 
 ``` r
-Msg <- struct("Msg", topic = chr[1], size = int[1])
-from_list(Msg, list(topic = "orders", size = 12))
-#> <Msg>
+Message <- struct("Message", topic = chr[1], size = int[1])
+from_list(Message, list(topic = "orders", size = 12))
+#> <Message>
 #>   topic : "orders"
 #>   size  : 12L
-from_list(Msg, list(topic = "orders", size = 12, extra = "ignored"))
-#> <Msg>
-#>   topic : "orders"
-#>   size  : 12L
-try(from_list(Msg, list(topic = "orders")))
-#> Error : 1 validation problem in Msg
+#> 
+try(from_list(Message, list(topic = "orders")))
+#> Error : 1 validation problem in Message
 #>   $size  expected int[1], got <missing>
 ```

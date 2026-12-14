@@ -1,10 +1,7 @@
-# Parse and validate JSON in one step
+# Parse JSON and validate it
 
-JSON arrays come back as R vectors and arrays of objects as data frames,
-because the declared types accept those shapes – there is no separate
-JSON mode. Reshaping happens only here and in
-[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md),
-never when a value is handed straight to a type.
+JSON arrays become R vectors; arrays of objects can be parsed by a frame
+type as data frames.
 
 ## Usage
 
@@ -16,15 +13,13 @@ from_json(t, txt)
 
 - t:
 
-  A type, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A type or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 - txt:
 
-  A JSON string, or anything
-  [`jsonlite::fromJSON()`](https://jeroen.r-universe.dev/jsonlite/reference/fromJSON.html)
-  reads.
+  JSON text or input accepted by
+  [`jsonlite::fromJSON()`](https://rdrr.io/pkg/jsonlite/man/fromJSON.html).
 
 ## Value
 
@@ -39,13 +34,12 @@ The validated value.
 ## Examples
 
 ``` r
-Reading <- struct("Reading", station = chr[1], celsius = num[1], at = datetime[1])
-from_json(Reading, '{"station": "KOA", "celsius": 21.5, "at": "2024-05-17T09:30:00"}')
+Reading <- struct("Reading", station = chr[1], celsius = num[1])
+from_json(Reading, '{"station": "KOA", "celsius": 21.5}')
 #> <Reading>
 #>   station : "KOA"
 #>   celsius : 21.5
-#>   at      : 2024-05-17 09:30:00
-
+#> 
 from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
 #> $cpu
 #> [1] 4
@@ -53,12 +47,7 @@ from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
 #> $memory
 #> [1] 16
 #> 
-from_json(frame(id = int, nm = chr), '[{"id": 1, "nm": "a"}]')
-#>   id nm
-#> 1  1  a
-
-try(from_json(Reading, '{"station": ["a", "b"], "celsius": 21.5, "at": "nope"}'))
-#> Error : 2 validation problems in Reading
+try(from_json(Reading, '{"station": ["a", "b"], "celsius": 21.5}'))
+#> Error : 1 validation problem in Reading
 #>   $station  expected chr[1], got list[2]  -- length is 2, not 1
-#>   $at       expected datetime[1], got chr[1] "nope"  -- expected YYYY-MM-DDThh:mm:ss
 ```

@@ -1,42 +1,22 @@
-# rdantic: declared types, checked at the boundary
+# Runtime types for R values
 
-A proof-of-concept port of pydantic's central idea to R: declare what a
-value is, once, and have it checked where it enters your code, with
-coercion only where nothing can be lost and a complete report where it
-cannot.
+Declare a type once, then validate values as they enter your code.
 
 ## Details
 
-Types are ordinary values built from operators R already has:
+Main entry points:
 
-- [primitives](https://davzim.github.io/rdantic/reference/primitives.md)
-  – `int`, `num`, `chr`, `lgl`, `anything`
-
-- [datetimes](https://davzim.github.io/rdantic/reference/datetimes.md)
-  and [`fct()`](https://davzim.github.io/rdantic/reference/fct.md) –
-  `date`, `datetime`, factors
-
-- `T[n]` and `T[. > 0]` – length and constraints, see \[`[.type`\]
-
-- `A | B`, [`opt()`](https://davzim.github.io/rdantic/reference/opt.md),
-  [`no_na()`](https://davzim.github.io/rdantic/reference/no_na.md),
-  [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md),
-  `%default%`
+- [primitives](https://davzim.github.io/rdantic/reference/primitives.md),
+  [datetimes](https://davzim.github.io/rdantic/reference/datetimes.md),
+  [`fct()`](https://davzim.github.io/rdantic/reference/fct.md)
 
 - [`list_of()`](https://davzim.github.io/rdantic/reference/list_of.md),
-  [`map_of()`](https://davzim.github.io/rdantic/reference/map_of.md) and
-  [`frame()`](https://davzim.github.io/rdantic/reference/frame.md) –
-  lists, maps and data frames
+  [`map_of()`](https://davzim.github.io/rdantic/reference/map_of.md),
+  [`frame()`](https://davzim.github.io/rdantic/reference/frame.md),
+  [`struct()`](https://davzim.github.io/rdantic/reference/struct.md)
 
-- [`struct()`](https://davzim.github.io/rdantic/reference/struct.md),
-  [`extend()`](https://davzim.github.io/rdantic/reference/extend.md),
-  [`partial()`](https://davzim.github.io/rdantic/reference/partial.md) –
-  records
-
-- [`fn()`](https://davzim.github.io/rdantic/reference/fn.md) – typed
-  functions
-
-- [`parse_as()`](https://davzim.github.io/rdantic/reference/parse_as.md),
+- [`fn()`](https://davzim.github.io/rdantic/reference/fn.md),
+  [`parse_as()`](https://davzim.github.io/rdantic/reference/parse_as.md),
   [`try_parse()`](https://davzim.github.io/rdantic/reference/try_parse.md),
   [`from_json()`](https://davzim.github.io/rdantic/reference/from_json.md),
   [`to_json()`](https://davzim.github.io/rdantic/reference/to_json.md),
@@ -44,9 +24,10 @@ Types are ordinary values built from operators R already has:
 
 ## Options
 
-`rdantic.strict` switches coercion off, so a value must already be the
-right R type. `rdantic.check` set to `FALSE` skips the checks in
-[`fn()`](https://davzim.github.io/rdantic/reference/fn.md).
+- `rdantic.strict = TRUE` disables coercion.
+
+- `rdantic.check = FALSE` disables checks in
+  [`fn()`](https://davzim.github.io/rdantic/reference/fn.md).
 
 ## See also
 
@@ -70,27 +51,110 @@ Authors:
 ## Examples
 
 ``` r
-Order <- struct("Order",
-  id         = int[1][. > 0],
-  qty        = int[1][. > 0],
-  unit_price = num[1][. >= 0],
-  coupon     = num[1][0 <= . & . <= 1] %default% 0
-)
+# a struct checks its fields on creation and on assignment
+User <- struct("User", id = int[1], name = chr[1], email = opt(chr[1]))
+u <- User(id = 1, name = "Ada")
+u
+#> <User>
+#>   id    : 1L
+#>   name  : "Ada"
+#>   email : NULL
+#> 
+try(User(id = "x", name = "Ada"))
+#> Error : 1 validation problem in User
+#>   $id  expected int[1], got chr[1] "x"  -- strings are never parsed implicitly
+try(u$id <- "2")
+#> Error : 1 validation problem in User
+#>   $id  expected int[1], got chr[1] "2"  -- strings are never parsed implicitly
 
-Order(id = 1042, qty = 3, unit_price = 19.99)
-#> <Order>
-#>   id         : 1042L
-#>   qty        : 3L
-#>   unit_price : 19.99
-#>   coupon     : 0
-try(Order(id = "1042", qty = 3, unit_price = 19.99, coupon = 1.2))
-#> Error : 2 validation problems in Order
-#>   $id      expected int[1][. > 0], got chr[1] "1042"  -- strings are never parsed implicitly
-#>   $coupon  expected num[1][0 <= . & . <= 1], got num[1] 1.2
+# parse_as() throws, try_parse() returns the problems instead
+parse_as(int[1], 3)
+#> [1] 3
+try(parse_as(int[1], 1.5))
+#> Error : 1 validation problem in int[1]
+#>   <value>  expected int[1], got num[1] 1.5  -- not a whole number
+try_parse(int[1], 1.5)
+#> $ok
+#> [1] FALSE
+#> 
+#> $value
+#> NULL
+#> 
+#> $problems
+#> $problems[[1]]
+#> $problems[[1]]$path
+#> [1] ""
+#> 
+#> $problems[[1]]$expected
+#> [1] "int[1]"
+#> 
+#> $problems[[1]]$got
+#> [1] "num[1] 1.5"
+#> 
+#> $problems[[1]]$hint
+#> [1] "not a whole number"
+#> 
+#> 
+#> 
 
-net <- fn(o = Order, ~ num[1][. >= 0], {
-  o$qty * o$unit_price * (1 - o$coupon)
-})
-net(Order(id = 1, qty = 3, unit_price = 19.99))
-#> [1] 59.97
+# typed functions check arguments and return value
+double <- fn(x = int[1], ~ int[1], { x * 2L })
+double(2)
+#> [1] 4
+try(double("a"))
+#> Error : 1 validation problem in double()
+#>   x  expected int[1], got chr[1] "a"  -- strings are never parsed implicitly
+
+# JSON in, JSON out, and a JSON Schema
+from_json(User, '{"id": 1, "name": "Ada"}')
+#> <User>
+#>   id    : 1L
+#>   name  : "Ada"
+#>   email : NULL
+#> 
+try(from_json(User, '{"id": "a", "name": "Ada"}'))
+#> Error : 1 validation problem in User
+#>   $id  expected int[1], got chr[1] "a"  -- strings are never parsed implicitly
+to_json(User(id = 1, name = "Ada"))
+#> {
+#>   "id": 1,
+#>   "name": "Ada",
+#>   "email": null
+#> } 
+to_json(schema(User))
+#> {
+#>   "type": "object",
+#>   "title": "User",
+#>   "properties": {
+#>     "id": {
+#>       "type": "integer"
+#>     },
+#>     "name": {
+#>       "type": "string"
+#>     },
+#>     "email": {
+#>       "type": ["string", "null"]
+#>     }
+#>   },
+#>   "required": [
+#>     "id",
+#>     "name"
+#>   ],
+#>   "additionalProperties": false
+#> } 
+
+# strict mode turns off coercion
+int(c(1, 2))
+#> [1] 1 2
+options(rdantic.strict = TRUE)
+try(int(c(1, 2)))
+#> Error : 1 validation problem in int
+#>   <value>  expected int, got num[2]  -- rdantic.strict = TRUE, so no coercion was attempted
+options(rdantic.strict = FALSE)
+
+# check = FALSE turns off the checks in fn()
+options(rdantic.check = FALSE)
+try(double("a"))
+#> Error in x * 2L : non-numeric argument to binary operator
+options(rdantic.check = TRUE)
 ```

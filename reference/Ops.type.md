@@ -1,8 +1,7 @@
-# Union of two types
+# Combine two types
 
-`A | B` accepts either. `T | NULL` is the idiom for an optional value.
-Every other operator is an error, so a typo cannot silently produce
-something that is not a type.
+`A | B` accepts values matching either type. Use `T | NULL` for nullable
+values.
 
 ## Usage
 
@@ -15,9 +14,8 @@ Ops(e1, e2)
 
 - e1, e2:
 
-  Types, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  Types or values accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 ## Value
 
@@ -27,16 +25,11 @@ A type.
 
 ``` r
 either <- int[1] | chr[1]
-either(7)
-#> [1] 7
 either("seven")
 #> [1] "seven"
 try(either(TRUE))
 #> Error : 1 validation problem in int[1] | chr[1]
 #>   <value>  expected int[1] | chr[1], got lgl[1] TRUE
-
 (int[1] | NULL)(NULL)
 #> NULL
-try(int[1] + chr[1])
-#> Error in Ops.type(int[1], chr[1]) : operator `+` is not defined for types
 ```

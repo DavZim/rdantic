@@ -14,261 +14,285 @@ library(rdantic)
 library(ellmer)
 ```
 
-This vignette assumes that `chat` is an ellmer chat object that has
-already been created and configured. The examples use the same
-structured extraction task in two styles: an ellmer type specification,
-and an rdantic declaration converted to an ellmer type.
+ellmer asks a model for structured output using a type like
+[`type_object()`](https://ellmer.tidyverse.org/reference/type_boolean.html).
+[`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
+builds that type from an rdantic struct. You then validate the answer
+with the same struct. The examples below assume `chat` is an ellmer chat
+object (outputs are pre-recorded, not run when the vignette is built).
 
-## The same type, side by side
-
-Suppose a model should return a person’s name and positive age. With
-ellmer, the response type is assembled directly from ellmer’s `type_*()`
-functions:
-
-``` r
-
-ellmer_type <- type_object(
-  age = type_integer(),
-  name = type_string()
-)
-
-answer_ellmer <- chat$chat_structured(
-  "My name is Bob and I'm 30 years old",
-  type = ellmer_type
-)
-answer_ellmer
-#> $age
-#> [1] 30
-#>
-#> $name
-#> [1] "Bob"
-```
-
-The equivalent rdantic declaration keeps the same shape available as an
-R type. `[1]` says that each field is a scalar, and `[. > 0]` adds a
-validation rule to `age`:
+## From struct to ellmer type
 
 ``` r
 
 AgeName <- struct(
   .name = "AgeName",
-  .description = "A structure representing a person's age and name",
-  age = (int[1][. > 0] | NULL),
-  name = (chr[1] | NULL)
+  .description = "A person's age and name",
+  age  = int[1][. > 0] | NULL,
+  name = (chr[1] | NULL) %doc% "First name, written in FuNnY cApTiOn"
 )
-AgeName
-#> <struct> AgeName
-#>   age  : int[1][. > 0] | NULL
-#>   name : chr[1] | NULL
 ```
 
-Convert the declaration at the boundary where ellmer needs its type:
+`%doc%` adds a description the model reads. To separate the description
+from the rule, you can use
+[`describe()`](https://davzim.github.io/rdantic/reference/describe.md)
+on an existing struct, see also the section “Descriptions in depth”
+below. Here it asks for an odd spelling, so you can see that the model
+follows it:
 
 ``` r
 
-answer_rdantic <- chat$chat_structured(
+answer <- chat$chat_structured(
   "My name is Bob and I'm 30 years old",
   type = to_ellmer_type(AgeName)
 )
-answer_rdantic
+answer
 #> $age
 #> [1] 30
 #>
 #> $name
-#> [1] "Bob"
+#> [1] "bOb"
 ```
 
-If we want to check the answer with rdantic, we can do so with
-[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md).
+The answer is a plain list.
+[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md)
+checks it against the struct:
 
 ``` r
 
-checked_answer <- from_list(AgeName, answer_rdantic)
-checked_answer
+from_list(AgeName, answer)
 #> <AgeName>
 #>   age  : 30L
-#>   name : "Bob"
+#>   name : "bOb"
 ```
 
-This is better illustrated with a text that doesnt conform to the age \>
-0 requirement.
+The model only sees the type and a short note about the rule. rdantic
+enforces `age > 0` when you validate. With a text that breaks the rule:
 
 ``` r
 
-answer_invalid <- chat$chat_structured(
+answer <- chat$chat_structured(
   "My name is Alice and I'm -5 years old",
   type = to_ellmer_type(AgeName)
 )
-answer_invalid
+answer
 #> $age
 #> [1] -5
 #>
 #> $name
-#> [1] "Alice"
+#> [1] "aLiCe"
 
-from_list(AgeName, answer_invalid)
+# Note this is an LLM answer, the model can also return age as NULL
+# therefore your results might vary from this!
+from_list(AgeName, answer)
 #> Error: 1 validation problem in AgeName
 #>   $age  expected int[1][. > 0] | NULL, got int[1] -5L
 ```
 
 [`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
-is equivalent to the longer form:
+takes a struct or an existing
+[`schema()`](https://davzim.github.io/rdantic/reference/schema.md) and
+converts it to the schema required by ellmer. It is a shortcut for:
 
 ``` r
 
-to_ellmer_type(AgeName)
-# is equivalent to
 AgeName |>
-  rdantic::schema() |>
-  rdantic::to_json() |>
+  schema() |>
+  to_json() |>
   ellmer::type_from_schema()
 ```
 
-And the
-[`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
-result is almost identical to the ellmer type that would be constructed
-manually using
-[`type_from_schema()`](https://ellmer.tidyverse.org/reference/type_boolean.html).
-Note the only difference is the ellmer type.
+It is a good idea to understand how the LLM sees the type and its
+constraints.
 
 ``` r
 
-AgeName <- struct(
-  .name = "AgeName",
-  age = int[1][. > 0],
-  name = chr[1]
+AgeName |>
+  to_ellmer_type()
+#> <ellmer::TypeJsonSchema>
+#>  @ description: NULL
+#>  @ required   : logi TRUE
+#>  @ json       : List of 6
+#>  .. $ type                : chr "object"
+#>  .. $ title               : chr "AgeName"
+#>  .. $ description         : chr "A person's age and name"
+#>  .. $ properties          :List of 2
+#>  ..  ..$ age :List of 1
+#>  ..  .. ..$ anyOf:List of 2
+#>  ..  .. .. ..$ :List of 2
+#>  ..  .. .. .. ..$ type       : chr "integer"
+#>  ..  .. .. .. ..$ description: chr "satisfies . > 0"
+#>  ..  .. .. ..$ :List of 1
+#>  ..  .. .. .. ..$ type: chr "null"
+#>  ..  ..$ name:List of 2
+#>  ..  .. ..$ type       :List of 2
+#>  ..  .. .. ..$ : chr "string"
+#>  ..  .. .. ..$ : chr "null"
+#>  ..  .. ..$ description: chr "First name, written in FuNnY cApTiOn"
+#>  .. $ required            :List of 2
+#>  ..  ..$ : chr "age"
+#>  ..  ..$ : chr "name"
+#>  .. $ additionalProperties: logi FALSE
+```
+
+## Descriptions in depth
+
+Descriptions are the only free text the model gets about a field, next
+to its name and type. There are two ways to set them, and both end up in
+the same place.
+
+- [`desc()`](https://davzim.github.io/rdantic/reference/desc.md) (or
+  `%doc%`) describes one type, so use it while you define the struct.
+  Best for short descriptions.
+- [`describe()`](https://davzim.github.io/rdantic/reference/describe.md)
+  describes the fields of a finished struct, all at once, best for
+  longer descriptions or when you want to separate the description from
+  the rule.
+
+``` r
+
+Address <- struct("Address", city = chr[1], zip = chr[1])
+
+# one type at a time, while defining
+Address1 <- struct(
+  "Address",
+  .description = "A postal address",
+  city = desc(chr[1], "City, in capital LETTERS"),
+  zip  = chr[1] %doc% "ZIP code use '---' when unknown"
 )
-#> Warning: struct `AgeName` redefined; values and refs made earlier keep the
-#> previous definition
 
-ellmer_age_name <- ellmer::type_object(
-  age = type_integer(),
-  name = type_string()
-)
+# all at once, on an existing struct
+Address2 <- Address |>
+  describe(
+    . = "A postal address",
+    city = "City, in capital LETTERS",
+    zip = "ZIP code use '---' when unknown"
+  )
 
-all.equal(to_ellmer_type(AgeName), ellmer_age_name)
-#> [1] "target is ellmer::TypeJsonSchema, current is ellmer::TypeObject"
-
-# note the ellmer type is different, so we need to do some further cosmetic adjustments
-# to actually compare the values
-
-from_rdantic <- to_ellmer_type(AgeName)
-from_ellmer <- ellmer_age_name
-
-# Both interfaces expose the same response fields and scalar types.
-ellmer_properties <- S7::prop(from_ellmer, "properties")
-rdantic_schema <- S7::prop(from_rdantic, "json")
-
-all.equal(names(ellmer_properties), names(rdantic_schema$properties))
+all.equal(Address1, Address2)
 #> [1] TRUE
-all.equal(
-  vapply(ellmer_properties, function(x) S7::prop(x, "type"), character(1)),
-  vapply(rdantic_schema$properties, function(x) {
-    if (!is.null(x$type)) x$type[[1]] else x$anyOf[[1]]$type
-  }, character(1))
-)
-#> [1] TRUE
+Address1
+#> <struct> Address -- A postal address
+#>   city : chr[1]  -- City, in capital LETTERS
+#>   zip  : chr[1]  -- ZIP code use '---' when unknown
+Address2
+#> <struct> Address -- A postal address
+#>   city : chr[1]  -- City, in capital LETTERS
+#>   zip  : chr[1]  -- ZIP code use '---' when unknown
 ```
 
-The adapter also accepts a schema that has already been created:
+[`describe()`](https://davzim.github.io/rdantic/reference/describe.md)
+returns a new struct, the original stays as it was. The `.` argument is
+the description of the struct itself. An unknown field name is an error:
 
 ``` r
 
-age_name_schema <- schema(AgeName)
-answer_rdantic <- chat$chat_structured(
-  "My name is Bob and I'm 30 years old",
-  type = to_ellmer_type(age_name_schema)
-)
-answer_rdantic
-#> $age
-#> [1] 30
-#>
-#> $name
-#> [1] "Bob"
+Address
+#> <struct> Address
+#>   city : chr[1]
+#>   zip  : chr[1]
+describe(Address, town = "City")
+#> Error in `describe()`:
+#> ! unknown field description: town
 ```
 
-## Required fields and nullable values
+Both show up in the schema, and so in what the model sees:
 
-rdantic distinguishes between a field that is required and a field whose
-value may be `NULL`. In the declaration above, both fields accept
-`NULL`, so an rdantic constructor may omit them. This is useful when
-validating ordinary R records, but ellmer’s structured response format
-requires every property name to appear in the JSON Schema `required`
-array.
+``` r
 
+schema(Address2)$description
+#> [1] "A postal address"
+schema(Address2)$properties$city$description
+#> [1] "City, in capital LETTERS"
+
+S7::prop(to_ellmer_type(Address2), "json")$properties$city$description
+#> [1] "City, in capital LETTERS"
+```
+
+Descriptions work on nested structs and containers. The description
+belongs to the field, not to the nested struct:
+
+``` r
+
+Person <- struct("Person", home = Address, past = list_of(Address)) |>
+  describe(
+    home = "Where the person lives now",
+    past = "Earlier addresses, newest first"
+  )
+Person
+#> <struct> Person
+#>   home : Address  -- Where the person lives now
+#>   past : list_of(Address)  -- Earlier addresses, newest first
+
+schema(Person)$properties$home$description
+#> [1] "Where the person lives now"
+schema(Address)$description
+#> NULL
+```
+
+Two things to know. A description replaces the short note rdantic adds
+for a rule, so the model does not see `age > 0` unless you write it.
+[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md)
+checks the rule either way:
+
+``` r
+
+schema(int[1][. > 0])$description
+#> [1] "satisfies . > 0"
+schema(desc(int[1][. > 0], "Age in years"))$description
+#> [1] "Age in years"
+schema(desc(int[1][. > 0], "Age in years, above 0"))$description
+#> [1] "Age in years, above 0"
+```
+
+Put [`desc()`](https://davzim.github.io/rdantic/reference/desc.md) last.
+A rule added after it keeps your text and drops the rule note, and
+`| NULL` after it moves the description inside the union’s `anyOf`. With
+`|`, wrap the type in parentheses first, as in the example at the top:
+`(chr[1] | NULL) %doc% "..."`.
+
+See [`?desc`](https://davzim.github.io/rdantic/reference/desc.md) and
+[`?describe`](https://davzim.github.io/rdantic/reference/describe.md).
+
+## Required and nullable
+
+In rdantic a field can be left out if it accepts `NULL`. The LLM
+provider (and by extension ellmer’s structured output) needs every
+property in the schema’s `required` list.
 [`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
-adapts the schema for that boundary: `age` and `name` are both required
-response properties, while their schemas still allow `null`. The model
-should therefore return both keys, using `null` when a value cannot be
-provided.
+makes all properties required but still allows `null`, so the model
+returns every key and uses `null` for missing values. Your struct is not
+changed:
 
 ``` r
 
-rdantic_schema <- schema(AgeName)
-rdantic_schema$required
-#> [[1]]
-#> [1] "age"
-#> 
-#> [[2]]
-#> [1] "name"
+schema(AgeName)$required
+#> list()
 
-ellmer_schema <- S7::prop(to_ellmer_type(AgeName), "json")
-ellmer_schema$required
-#> [[1]]
-#> [1] "age"
-#> 
-#> [[2]]
-#> [1] "name"
-ellmer_schema$properties$age$type
-#> [1] "integer"
-
-# JSON arrays are represented as lists after ellmer parses the schema.
-rdantic_schema$required <- as.list(names(rdantic_schema$properties))
-rdantic_schema$properties$name$type <- as.list(rdantic_schema$properties$name$type)
-all.equal(ellmer_schema, rdantic_schema)
-#> [1] "Component \"properties\": Component \"name\": Component \"type\": Modes: character, list"              
-#> [2] "Component \"properties\": Component \"name\": Component \"type\": target is character, current is list"
-```
-
-The original rdantic schema is not modified. The stricter `required`
-handling is applied only to the schema passed to ellmer.
-
-## Nested records
-
-The same conversion works for nested structs and arrays of structs.
-Declare the inner record once, then use it in the outer declaration:
-
-``` r
-
-Address <- struct(
-  .name = "Address",
-  city = chr[1] | NULL,
-  country = chr[1] | NULL
-)
-
-Person <- struct(
-  .name = "Person",
-  name = chr[1] | NULL,
-  address = Address | NULL,
-  previous_addresses = list_of(Address)
-)
-```
-
-The nested object schemas are normalized as well, including the object
-inside `previous_addresses`:
-
-``` r
-
-converted <- S7::prop(to_ellmer_type(Person), "json")
+# note ellmer uses S7 for its schema representation
+converted <- S7::prop(to_ellmer_type(AgeName), "json")
 converted$required
 #> [[1]]
-#> [1] "name"
+#> [1] "age"
 #> 
 #> [[2]]
-#> [1] "address"
-#> 
-#> [[3]]
-#> [1] "previous_addresses"
+#> [1] "name"
+converted$properties$age$type
+#> NULL
+```
+
+This also applies to nested structs and lists of structs:
+
+``` r
+
+Address <- struct("Address", city = chr[1] | NULL, country = chr[1] | NULL)
+Person  <- struct("Person",
+  name               = chr[1] | NULL,
+  address            = Address | NULL,
+  previous_addresses = list_of(Address)
+)
+
+converted <- S7::prop(to_ellmer_type(Person), "json")
 converted$properties$address$anyOf[[1]]$required
 #> [[1]]
 #> [1] "city"
@@ -283,86 +307,50 @@ converted$properties$previous_addresses$items$required
 #> [1] "country"
 ```
 
-Pass the converted type to ellmer exactly as before:
-
 ``` r
 
 answer <- chat$chat_structured(
   "Bob lives in Paris and previously lived in Berlin",
   type = to_ellmer_type(Person)
 )
-answer
-#> $name
-#> [1] "Bob"
-#>
-#> $address
-#> $address$city
-#> [1] "Paris"
-#>
-#> $address$country
-#> NULL
-#>
-#> $previous_addresses
-#> $previous_addresses[[1]]
-#> $previous_addresses[[1]]$city
-#> [1] "Berlin"
-#>
-#> $previous_addresses[[1]]$country
-#> NULL
+answer |> str()
+#> List of 3
+#>  $ name              : chr "Bob"
+#>  $ address           :List of 2
+#>  ..$ city   : chr "Paris"
+#>  ..$ country: NULL
+#>  $ previous_addresses:List of 1
+#>  ..$ :List of 2
+#>  .. ..$ city   : chr "Berlin"
+#>  .. ..$ country: NULL
 
 from_list(Person, answer)
 #> <Person>
 #>   name               : "Bob"
 #>   address            : <Address>
-#>  previous_addresses : <list of 1>
+#>   previous_addresses : <list of 1>
 ```
 
-## Validate the response in R
+## Validate the answer
 
-The ellmer response is typed for the model call, but the rdantic
-declaration can remain the application’s validation boundary. By
-default, `chat$chat_structured()` uses `convert = TRUE` and returns an R
-list. Validate that list with
-[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md):
+`chat_structured()` returns a list by default, use
+[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md).
+With `convert = FALSE` it returns JSON text, use
+[`from_json()`](https://davzim.github.io/rdantic/reference/from_json.md):
 
 ``` r
 
-answer <- list(
+from_list(Person, list(
   name = "Bob",
   address = list(city = "Paris", country = "France"),
   previous_addresses = list(list(city = "Berlin", country = "Germany"))
-)
-
-person <- from_list(Person, answer)
-person$name
-#> [1] "Bob"
-person$address$city
+))$address$city
 #> [1] "Paris"
-```
 
-When `convert = FALSE`, ellmer returns the structured response as JSON
-text. That form can be validated with
-[`from_json()`](https://davzim.github.io/rdantic/reference/from_json.md)
-instead:
-
-``` r
-
-reply <- '{
+from_json(Person, '{
   "name": "Bob",
   "address": {"city": "Paris", "country": "France"},
-  "previous_addresses": [{"city": "Berlin", "country": "Germany"}]
-}'
-
-person_from_json <- from_json(Person, reply)
-person_from_json$name
+  "previous_addresses": []
+}')$name
 #> [1] "Bob"
 ```
-
-This gives one declaration for both sides of the integration:
-[`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
-produces the response type that ellmer needs, while
-[`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md)
-or
-[`from_json()`](https://davzim.github.io/rdantic/reference/from_json.md)
-applies rdantic’s coercion and validation rules after the response
-arrives.

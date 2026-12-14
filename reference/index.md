@@ -3,64 +3,66 @@
 ## All functions
 
 - [`Ops(`*`<type>`*`)`](https://davzim.github.io/rdantic/reference/Ops.type.md)
-  : Union of two types
+  : Combine two types
 - [`as.list(`*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/as.list.typed_instance.md)
   : Convert an instance to a list
 - [`as_s7_class()`](https://davzim.github.io/rdantic/reference/as_s7_class.md)
-  : Turn a struct into an S7 class
+  : Convert a struct to an S7 class
 - [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md) :
-  Interpret a value as a type
+  Convert a value to a type
 - [`date()`](https://davzim.github.io/rdantic/reference/datetimes.md)
   [`datetime()`](https://davzim.github.io/rdantic/reference/datetimes.md)
   : Date and time types
 - [`desc()`](https://davzim.github.io/rdantic/reference/desc.md)
   [`` `%doc%` ``](https://davzim.github.io/rdantic/reference/desc.md) :
-  Attach a description to a type's schema
+  Add a JSON Schema description
 - [`describe()`](https://davzim.github.io/rdantic/reference/describe.md)
-  : Describe a struct and its fields
+  : Add descriptions to a struct
 - [`extend()`](https://davzim.github.io/rdantic/reference/extend.md) :
-  Subclass a struct
+  Extend a struct
 - [`fct()`](https://davzim.github.io/rdantic/reference/fct.md) : Factor
   type
 - [`fields()`](https://davzim.github.io/rdantic/reference/fields.md) :
-  Field names of a struct or an instance
+  Get struct field names
 - [`fn()`](https://davzim.github.io/rdantic/reference/fn.md) : Define a
   typed function
+- [`fn_body()`](https://davzim.github.io/rdantic/reference/fn_body.md) :
+  Get the body of a typed function
 - [`fn_type()`](https://davzim.github.io/rdantic/reference/fn_type.md) :
-  Type for a typed function with a particular signature
+  Type for a typed function signature
 - [`frame()`](https://davzim.github.io/rdantic/reference/frame.md) :
-  Data frame type
+  Create a data frame type
 - [`from_json()`](https://davzim.github.io/rdantic/reference/from_json.md)
-  : Parse and validate JSON in one step
+  : Parse JSON and validate it
 - [`from_list()`](https://davzim.github.io/rdantic/reference/from_list.md)
-  : Parse a plain list into a struct
+  : Parse a list into a struct
 - [`` `%default%` ``](https://davzim.github.io/rdantic/reference/grapes-default-grapes.md)
-  : Attach a default to a type
+  : Set a type's default value
 - [`` `$`( ``*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/instance-get.md)
   [`` `[[`( ``*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/instance-get.md)
-  : Read a field of an instance
+  : Read a field from an instance
 - [`` `$<-`( ``*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/instance-set.md)
   [`` `[[<-`( ``*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/instance-set.md)
   [`` `[<-`( ``*`<typed_instance>`*`)`](https://davzim.github.io/rdantic/reference/instance-set.md)
-  : Set a field of an instance
+  : Set a field on an instance
 - [`is_valid()`](https://davzim.github.io/rdantic/reference/is_valid.md)
-  : Does a value satisfy a type?
+  : Test whether a value satisfies a type
 - [`list_of()`](https://davzim.github.io/rdantic/reference/list_of.md) :
-  List types
+  Create a list type
 - [`map_of()`](https://davzim.github.io/rdantic/reference/map_of.md) :
-  Map types
+  Create a map type
 - [`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md)
   : Create a type
 - [`no_na()`](https://davzim.github.io/rdantic/reference/no_na.md) :
   Reject missing values
 - [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md) :
-  Enumeration of literal values
+  Accept one of several literal values
 - [`opt()`](https://davzim.github.io/rdantic/reference/opt.md) : Make a
   type optional
 - [`parse_as()`](https://davzim.github.io/rdantic/reference/parse_as.md)
-  : Validate a value against a type
+  : Validate a value
 - [`partial()`](https://davzim.github.io/rdantic/reference/partial.md) :
-  Make every field of a struct optional
+  Make a partial struct
 - [`int()`](https://davzim.github.io/rdantic/reference/primitives.md)
   [`num()`](https://davzim.github.io/rdantic/reference/primitives.md)
   [`chr()`](https://davzim.github.io/rdantic/reference/primitives.md)
@@ -76,6 +78,11 @@
   : Print an instance
 - [`print(`*`<typed_struct>`*`)`](https://davzim.github.io/rdantic/reference/print.typed_struct.md)
   : Print a struct
+- [`problem()`](https://davzim.github.io/rdantic/reference/problem.md) :
+  Report a validation problem
+- [`rdantic`](https://davzim.github.io/rdantic/reference/rdantic-package.md)
+  [`rdantic-package`](https://davzim.github.io/rdantic/reference/rdantic-package.md)
+  : Runtime types for R values
 - [`ref()`](https://davzim.github.io/rdantic/reference/ref.md) : Refer
   to a struct by name
 - [`s7_struct()`](https://davzim.github.io/rdantic/reference/s7_struct.md)
@@ -83,22 +90,22 @@
 - [`s7_type()`](https://davzim.github.io/rdantic/reference/s7_type.md) :
   Use an S7 class as a type
 - [`schema()`](https://davzim.github.io/rdantic/reference/schema.md) :
-  JSON Schema for a type
+  Get a type's JSON Schema
 - [`struct()`](https://davzim.github.io/rdantic/reference/struct.md) :
-  Define a record type
+  Define a struct type
 - [`` `[`( ``*`<type>`*`)`](https://davzim.github.io/rdantic/reference/sub-.type.md)
-  : Fix a type's length, or add a constraint
+  : Set a type's length or add a constraint
 - [`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)
-  : Convert an rdantic type or schema to an ellmer type
+  : Convert a type or schema for ellmer
 - [`to_json()`](https://davzim.github.io/rdantic/reference/to_json.md) :
-  Serialise to JSON, guided by the declared types
+  Convert a value to JSON
 - [`to_list()`](https://davzim.github.io/rdantic/reference/to_list.md) :
-  Convert an instance to plain lists
+  Convert instances to lists
 - [`try_parse()`](https://davzim.github.io/rdantic/reference/try_parse.md)
   : Validate without throwing
 - [`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md)
   : Build a type from a predicate
 - [`type_of()`](https://davzim.github.io/rdantic/reference/type_of.md) :
-  Describe the type of a value the way rdantic names types
+  Describe an R value
 - [`typed_fn()`](https://davzim.github.io/rdantic/reference/typed_fn.md)
   : Type for any typed function

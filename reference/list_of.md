@@ -1,9 +1,7 @@
-# List types
+# Create a list type
 
-`list_of(T)` is an array of any length whose elements are all `T`; only
-an unnamed list is accepted – reach for
-[`map_of()`](https://davzim.github.io/rdantic/reference/map_of.md) for a
-named, arbitrary-key shape.
+Use `list_of(T)` for an array of values. Use named arguments for a fixed
+set of keys.
 
 ## Usage
 
@@ -15,39 +13,30 @@ list_of(..., .extra = c("ignore", "forbid"))
 
 - ...:
 
-  One element type, or named keys with one type each.
+  One element type, or named keys with their types.
 
 - .extra:
 
-  `"ignore"` (default) or `"forbid"`, for keys that were not declared.
-  Only meaningful for the keyed form.
+  Whether undeclared keys are ignored (default) or rejected. Use
+  `"forbid"` to get an error that names the unknown key.
 
 ## Value
 
 A type.
 
-## Details
-
-`list_of(a = T, b = T)` is a different thing again: a fixed key set with
-one rule per key, still a plain named list on the way out. Missing keys
-are reported, `%default%` fills them in, and `.extra = "forbid"` refuses
-unknown ones. Reach for
-[`struct()`](https://davzim.github.io/rdantic/reference/struct.md) when
-the record deserves a name, a class and inheritance.
-
 ## See also
 
 [`map_of()`](https://davzim.github.io/rdantic/reference/map_of.md) for
-an arbitrary-key map,
-[`frame()`](https://davzim.github.io/rdantic/reference/frame.md) for a
-data frame,
-[`struct()`](https://davzim.github.io/rdantic/reference/struct.md) for a
-named record.
+arbitrary keys,
+[`frame()`](https://davzim.github.io/rdantic/reference/frame.md) for
+data frames,
+[`struct()`](https://davzim.github.io/rdantic/reference/struct.md) for
+records.
 
 ## Examples
 
 ``` r
-# an array of any length, one element type
+# unnamed list, all elements the same type
 tags <- list_of(chr[1])
 tags(list("a", "b"))
 #> [[1]]
@@ -56,59 +45,73 @@ tags(list("a", "b"))
 #> [[2]]
 #> [1] "b"
 #> 
-try(tags(list(a = "x")))                # a named list is map_of(), not this
+try(tags(list("a", 2)))
 #> Error : 1 validation problem in list_of(chr[1])
-#>   <value>  expected list_of(chr[1]), got list[1]  -- a named list is map_of(), not list_of()
+#>   [[2]]  expected chr[1], got num[1] 2
+try(tags(list("a", c("a", "b"))))
+#> Error : 1 validation problem in list_of(chr[1])
+#>   [[2]]  expected chr[1], got chr[2]  -- length is 2, not 1
 
-# a fixed key set, one rule per key
-limits <- list_of(cpu = int[1][0 < . & . < 12], memory = int[1][0 < . & . < 128])
-limits
-#> <type> list_of(cpu, memory)
-str(limits(list(cpu = 4, memory = 16)))
-#> List of 2
-#>  $ cpu   : int 4
-#>  $ memory: int 16
-try(limits(list(cpu = 16, memory = 512)))
-#> Error : 2 validation problems in list_of(cpu, memory)
-#>   $cpu     expected int[1][0 < . & . < 12], got num[1] 16
-#>   $memory  expected int[1][0 < . & . < 128], got num[1] 512
+# fixed keys
+limits <- list_of(cpu = int[1], mem = int[1])
+limits(list(cpu = 4, mem = 16))
+#> $cpu
+#> [1] 4
+#> 
+#> $mem
+#> [1] 16
+#> 
 try(limits(list(cpu = 4)))
-#> Error : 1 validation problem in list_of(cpu, memory)
-#>   $memory  expected int[1][0 < . & . < 128], got <missing>
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $mem  expected int[1], got <missing>
+try(limits(list(cpu = 4, mem = "lots")))
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $mem  expected int[1], got chr[1] "lots"  -- strings are never parsed implicitly
 
-list_of(cpu = int[1], .extra = "forbid")
-#> <type> list_of(cpu)
-schema(limits)
-#> $type
-#> [1] "object"
+# undeclared keys are dropped, or rejected with .extra = "forbid"
+limits(list(cpu = 4, mem = 16, gpu = 10000))
+#> $cpu
+#> [1] 4
 #> 
-#> $properties
-#> $properties$cpu
-#> $properties$cpu$type
-#> [1] "integer"
+#> $mem
+#> [1] 16
 #> 
-#> $properties$cpu$description
-#> [1] "satisfies 0 < . & . < 12"
+strict <- list_of(cpu = int[1], mem = int[1], .extra = "forbid")
+try(strict(list(cpu = 4, mem = 16, gpu = 10000)))
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $gpu  expected <no such field>, got num[1] 10000  -- did you mean `cpu`?
+
+# a typo is dropped, so the real key is reported as missing
+try(limits(list(cpu = 4, memm = 16)))
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $mem  expected int[1], got <missing>
+try(strict(list(cpu = 4, memm = 16)))
+#> Error : 2 validation problems in list_of(cpu, mem)
+#>   $memm  expected <no such field>, got num[1] 16  -- did you mean `mem`?
+#>   $mem   expected int[1], got <missing>
+
+# fixed keys versus map_of(): any keys, or exactly the declared ones
+more <- list(cpu = 4, mem = 16, gpu = 1)
+map_of(int[1])(more)
+#> $cpu
+#> [1] 4
 #> 
+#> $mem
+#> [1] 16
 #> 
-#> $properties$memory
-#> $properties$memory$type
-#> [1] "integer"
+#> $gpu
+#> [1] 1
 #> 
-#> $properties$memory$description
-#> [1] "satisfies 0 < . & . < 128"
+limits(more)
+#> $cpu
+#> [1] 4
 #> 
+#> $mem
+#> [1] 16
 #> 
-#> 
-#> $required
-#> $required[[1]]
-#> [1] "cpu"
-#> 
-#> $required[[2]]
-#> [1] "memory"
-#> 
-#> 
-#> $additionalProperties
-#> [1] TRUE
-#> 
+try(limits(list(cpu = 4)))
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $mem  expected int[1], got <missing>
+map_of(int[1])(list())
+#> named list()
 ```

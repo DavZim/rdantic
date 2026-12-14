@@ -1,7 +1,6 @@
 # Build a type from a predicate
 
-The escape hatch for anything the built-in types do not cover, without
-touching rdantic's internal problem format.
+Use this for validation rules not covered by the built-in types.
 
 ## Usage
 
@@ -13,25 +12,23 @@ type_from(name, test, coerce = NULL, json = "string", scalar = FALSE)
 
 - name:
 
-  The type's name, shown in errors.
+  Type name shown in errors.
 
 - test:
 
-  `function(x)` returning `TRUE` when `x` is acceptable.
+  `function(x)` returning `TRUE` for accepted values.
 
 - coerce:
 
-  Optional `function(x)` returning a converted value, tried only when
-  `test` fails and `rdantic.strict` is off.
+  Optional conversion tried when validation fails.
 
 - json:
 
-  The JSON Schema type name.
+  JSON Schema type name.
 
 - scalar:
 
-  Whether a length-1 value should serialise as a JSON scalar rather than
-  a one-element array.
+  Whether length-one values serialize as JSON scalars.
 
 ## Value
 
@@ -40,20 +37,65 @@ A type.
 ## Examples
 
 ``` r
-hex <- type_from("hex", function(x) is.character(x) && all(grepl("^#[0-9a-f]{6}$", x)))
+# test: a function that returns TRUE for accepted values
+is_hex <- function(x) is.character(x) && grepl("^#[0-9a-f]{6}$", x)
+hex <- type_from("hex", is_hex)
 hex("#00ff99")
 #> [1] "#00ff99"
 try(hex("green"))
 #> Error : 1 validation problem in hex
 #>   <value>  expected hex, got chr[1] "green"
 
-port <- type_from(
-  "port",
-  function(x) is.integer(x) && length(x) == 1 && x > 0 && x < 65536,
-  coerce = function(x) as.integer(x),
-  json = "integer",
+# name is what shows up in error messages and printed types
+positive <- type_from("positive", function(x) is.numeric(x) && all(x > 0))
+positive
+#> <type> positive
+positive(c(1, 2))
+#> [1] 1 2
+try(positive(-1))
+#> Error : 1 validation problem in positive
+#>   <value>  expected positive, got num[1] -1
+
+# coerce: tried when the test fails, the result must pass the test
+percent <- type_from(
+  "percent",
+  function(x) is.double(x) && all(x >= 0 & x <= 100),
+  coerce = as.double
+)
+percent(50L)
+#> [1] 50
+percent("50")
+#> [1] 50
+try(percent(150L))
+#> Error : 1 validation problem in percent
+#>   <value>  expected percent, got int[1] 150L
+
+# coerce is skipped in strict mode
+options(rdantic.strict = TRUE)
+try(percent(50L))
+#> Error : 1 validation problem in percent
+#>   <value>  expected percent, got int[1] 50L
+options(rdantic.strict = FALSE)
+
+# json: the JSON Schema type
+schema(percent)$type
+#> [1] "string"
+percent_json <- type_from(
+  "percent",
+  function(x) is.double(x) && all(x >= 0 & x <= 100),
+  json = "number"
+)
+schema(percent_json)$type
+#> [1] "number"
+
+# scalar: length-one values are written as JSON scalars, not arrays
+code <- type_from(
+  "code",
+  function(x) is.character(x) && length(x) == 1 && nchar(x) == 3,
   scalar = TRUE
 )
-port(8080)
-#> [1] 8080
+codes <- type_from("codes", is.character)
+Item <- struct("Item", code = code, codes = codes)
+to_json(Item(code = "abc", codes = "abc"), pretty = FALSE)
+#> {"code":"abc","codes":["abc"]} 
 ```

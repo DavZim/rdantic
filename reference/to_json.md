@@ -1,8 +1,7 @@
-# Serialise to JSON, guided by the declared types
+# Convert a value to JSON
 
-A field declared `[1]` becomes a JSON scalar; any other vector becomes
-an array, even with one element. That is the difference R's own types
-cannot express and JSON needs.
+Declared scalar types such as `int[1]` become JSON scalars. Other
+vectors become arrays, including vectors of length one.
 
 ## Usage
 
@@ -14,16 +13,16 @@ to_json(x, pretty = TRUE, ...)
 
 - x:
 
-  An instance, a schema, or any value jsonlite can handle.
+  An instance, schema, or value accepted by jsonlite.
 
 - pretty:
 
-  Whether to indent the output.
+  Whether to indent the JSON.
 
 - ...:
 
   Passed to
-  [`jsonlite::toJSON()`](https://jeroen.r-universe.dev/jsonlite/reference/fromJSON.html).
+  [`jsonlite::toJSON()`](https://rdrr.io/pkg/jsonlite/man/fromJSON.html).
 
 ## Value
 
@@ -37,49 +36,15 @@ A `json` string.
 ## Examples
 
 ``` r
-Tagged <- struct("Tagged", id = int[1], tags = chr, seen = date[1] | NULL)
-to_json(Tagged(id = 3, tags = "cobol"))
+Tags <- struct("Tags", id = int[1], tags = chr)
+to_json(Tags(id = 3, tags = "r")) # tags is ["r"], not "r"
 #> {
 #>   "id": 3,
-#>   "tags": ["cobol"],
-#>   "seen": null
+#>   "tags": ["r"]
 #> } 
-to_json(Tagged(id = 3, tags = c("a", "b"), seen = as.Date("2024-01-01")))
+to_json(Tags(id = 3, tags = c("r", "s")))
 #> {
 #>   "id": 3,
-#>   "tags": ["a", "b"],
-#>   "seen": "2024-01-01"
-#> } 
-to_json(schema(Tagged))
-#> {
-#>   "type": "object",
-#>   "title": "Tagged",
-#>   "properties": {
-#>     "id": {
-#>       "type": "integer"
-#>     },
-#>     "tags": {
-#>       "type": "array",
-#>       "items": {
-#>         "type": "string"
-#>       }
-#>     },
-#>     "seen": {
-#>       "anyOf": [
-#>         {
-#>           "type": "string",
-#>           "format": "date"
-#>         },
-#>         {
-#>           "type": "null"
-#>         }
-#>       ]
-#>     }
-#>   },
-#>   "required": [
-#>     "id",
-#>     "tags"
-#>   ],
-#>   "additionalProperties": false
+#>   "tags": ["r", "s"]
 #> } 
 ```

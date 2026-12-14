@@ -1,9 +1,7 @@
-# Define a record type
+# Define a struct type
 
-Returns a constructor with real formals – so autocomplete works – which
-is itself a type, so structs nest and can be used anywhere a type can.
-Instances are plain named lists with a class, which means they copy on
-modify like every other R value.
+A struct is a type and a constructor. Its instances are named lists, and
+a plain list can be parsed into one.
 
 ## Usage
 
@@ -21,37 +19,37 @@ struct(
 
 - .name:
 
-  The struct's name, as a single string.
+  A single name for the struct.
 
 - ...:
 
-  Named fields, one type each.
+  Named fields and their types.
 
 - .description:
 
-  The struct's JSON Schema `"description"`, or `NULL` to omit it. Use
-  [`desc()`](https://davzim.github.io/rdantic/reference/desc.md)/[`%doc%`](https://davzim.github.io/rdantic/reference/desc.md)
-  for a field's own description instead.
+  The JSON Schema description, or `NULL`.
 
 - .parents:
 
-  Set by
-  [`extend()`](https://davzim.github.io/rdantic/reference/extend.md);
-  not usually written by hand.
+  Parent names, set by
+  [`extend()`](https://davzim.github.io/rdantic/reference/extend.md).
 
 - .extra:
 
-  `"forbid"` rejects unknown keys when parsing a list into this struct;
-  the default `"ignore"` drops them.
+  `ignore` drops unknown list fields; `forbid` rejects them.
 
 ## Value
 
-A constructor of class `typed_struct`, which is also a type.
+A constructor of class `typed_struct`, also usable as a type.
 
 ## Details
 
-Where a struct is expected, a plain list is parsed into it. That is what
-makes JSON input work with no separate JSON mode.
+Redefining a struct with different fields warns only if an earlier
+[`ref()`](https://davzim.github.io/rdantic/reference/ref.md) had to find
+it by name in the session-wide lookup. Values and refs made earlier keep
+the old definition. Plain use of structs, nesting,
+[`extend()`](https://davzim.github.io/rdantic/reference/extend.md) and
+S7 conversion never warns.
 
 ## See also
 
@@ -63,53 +61,111 @@ makes JSON input work with no separate JSON mode.
 ## Examples
 
 ``` r
-Account <- struct("Account",
-  id      = int[1][. > 0],
-  email   = chr[1][grepl("@", ., fixed = TRUE)],
-  credit  = num[1][. >= 0] %default% 0,
-  closed  = date[1] | NULL
+# define a struct: the printed form lists the fields and defaults
+Account <- struct(
+  "Account",
+  id = int[1],
+  credit = num[1] %default% 0,
+  .description = "A customer account."
 )
-#> Warning: struct `Account` redefined; values and refs made earlier keep the previous definition
 Account
-#> <struct> Account
-#>   id     : int[1][. > 0]
-#>   email  : chr[1][grepl("@", ., fixed = TRUE)]
-#>   credit : num[1][. >= 0] = 0
-#>   closed : date[1] | NULL
+#> <struct> Account -- A customer account.
+#>   id     : int[1]
+#>   credit : num[1] = 0
+fields(Account)
+#> [1] "id"     "credit"
 
-a <- Account(id = 1, email = "ada@example.org")
-a
-#> <Account>
-#>   id     : 1L
-#>   email  : "ada@example.org"
-#>   credit : 0
-#>   closed : NULL
+# an instance is a classed named list, missing fields use their default
+a <- Account(id = 1)
 a$credit
 #> [1] 0
+a[["id"]]
+#> [1] 1
+class(a)
+#> [1] "Account"        "typed_instance"
+to_list(a)
+#> $id
+#> [1] 1
+#> 
+#> $credit
+#> [1] 0
+#> 
 
-# every problem at once, each with its path
-try(Account(id = 0, email = "nope"))
-#> Error : 2 validation problems in Account
-#>   $id     expected int[1][. > 0], got num[1] 0
-#>   $email  expected chr[1][grepl("@", ., fixed = TRUE)], got chr[1] "nope"
-
-# fields are checked on assignment, and instances are values
-b <- a
-b$credit <- 10
-c(a$credit, b$credit)
-#> [1]  0 10
-try(a$balance <- 10)
+# fields are checked on creation
+try(Account(id = "bad"))
 #> Error : 1 validation problem in Account
-#>   $balance  expected <no such field>, got num[1] 10
+#>   $id  expected int[1], got chr[1] "bad"  -- strings are never parsed implicitly
+try(Account(credit = 1))
+#> Error : 1 validation problem in Account
+#>   $id  expected int[1], got <missing>
 
-# a plain list is parsed
-from_list(Account, list(id = 2, email = "bob@example.org"))
+# and on assignment
+a$credit <- 5
+try(a$id <- "bad")
+#> Error : 1 validation problem in Account
+#>   $id  expected int[1], got chr[1] "bad"  -- strings are never parsed implicitly
+
+# a plain list is parsed into a struct, unknown keys are ignored
+from_list(Account, list(id = 2, extra = TRUE))
 #> <Account>
 #>   id     : 2L
-#>   email  : "bob@example.org"
 #>   credit : 0
-#>   closed : NULL
-try(from_list(struct("Shut", x = int[1], .extra = "forbid"), list(x = 1, y = 2)))
-#> Error : 1 validation problem in Shut
-#>   $y  expected <no such field>, got num[1] 2  -- did you mean `x`?
+#> 
+
+# .extra = "forbid" rejects them
+Strict <- struct("Strict", id = int[1], .extra = "forbid")
+try(from_list(Strict, list(id = 2, extra = TRUE)))
+#> Error : 1 validation problem in Strict
+#>   $extra  expected <no such field>, got lgl[1] TRUE
+
+# structs nest, the path shows where a problem is
+Pin <- struct("Pin", lat = num[1], lon = num[1])
+Trip <- struct("Trip", label = chr[1], stops = list_of(Pin))
+Trip(label = "commute", stops = list(list(lat = 52.5, lon = 13.4)))
+#> <Trip>
+#>   label : "commute"
+#>   stops : <list of 1>
+#>       [[1]] : <Pin>
+#>           lat : 52.5
+#>           lon : 13.4
+#> 
+try(Trip(label = "commute", stops = list(list(lat = "north", lon = 13.4))))
+#> Error : 1 validation problem in Trip
+#>   $stops[[1]]$lat  expected num[1], got chr[1] "north"  -- strings are never parsed implicitly
+
+# errors are conditions of class typed_error, with details in $problems
+err <- tryCatch(Pin(lat = "a", lon = 1), typed_error = identity)
+class(err)
+#> [1] "typed_error" "error"       "condition"  
+err$problems[[1]]$path
+#> [1] "$lat"
+
+# if wrong input is routine, don't catch errors
+res <- try_parse(Pin, list(lat = 1, lon = "x"))
+res$ok
+#> [1] FALSE
+res$problems[[1]]$path
+#> [1] "$lon"
+is_valid(Pin, list(lat = 1, lon = 2))
+#> [1] TRUE
+
+# the description and types end up in the JSON Schema
+to_json(schema(Account))
+#> {
+#>   "type": "object",
+#>   "title": "Account",
+#>   "description": "A customer account.",
+#>   "properties": {
+#>     "id": {
+#>       "type": "integer"
+#>     },
+#>     "credit": {
+#>       "type": "number"
+#>     }
+#>   },
+#>   "required": [
+#>     "id"
+#>   ],
+#>   "additionalProperties": false
+#> } 
 ```

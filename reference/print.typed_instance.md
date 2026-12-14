@@ -6,7 +6,7 @@ Print an instance
 
 ``` r
 # S3 method for class 'typed_instance'
-print(x, ...)
+print(x, ..., max_level = Inf)
 ```
 
 ## Arguments
@@ -18,6 +18,11 @@ print(x, ...)
 - ...:
 
   Ignored.
+
+- max_level:
+
+  Maximum nesting depth to expand. The root is level 1, so `1`
+  summarizes nested values; the default, `Inf`, expands all levels.
 
 ## Value
 
@@ -31,4 +36,7 @@ print(Box(label = "tools", items = list("hammer", "nail")))
 #> <Box>
 #>   label : "tools"
 #>   items : <list of 2>
+#>       [[1]] : "hammer"
+#>       [[2]] : "nail"
+#> 
 ```

@@ -1,7 +1,7 @@
-# Read a field of an instance
+# Read a field from an instance
 
-Matching is exact: `x$nam` is an error rather than a quiet hit on
-`name`, which is what a plain list would do.
+Field names match exactly. For example, `x$nam` errors if the field is
+`name`.
 
 ## Usage
 
@@ -21,7 +21,7 @@ x[[i, ...]]
 
 - name, i:
 
-  A field name, or a position.
+  A field name or position.
 
 - ...:
 
@@ -29,7 +29,7 @@ x[[i, ...]]
 
 ## Value
 
-The field's value.
+The field value.
 
 ## Examples
 

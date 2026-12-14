@@ -1,9 +1,7 @@
-# Set a field of an instance
+# Set a field on an instance
 
-The field's type runs on the way in, so an instance cannot become
-invalid after it is built, and a field that was never declared cannot be
-invented by a typo. Assignment returns a new value; instances are not
-references.
+The new value is checked against the field type. Assignment returns a
+new instance; it does not modify aliases of the original.
 
 ## Usage
 
@@ -30,7 +28,7 @@ x[i] <- value
 
 - value:
 
-  The new value.
+  The replacement value.
 
 ## Value
 
@@ -39,22 +37,12 @@ A new instance.
 ## Examples
 
 ``` r
-Job <- struct("Job", state = one_of("queued", "done"), tries = int[1])
-j <- Job(state = "queued", tries = 0)
+Job <- struct("Job", state = one_of("queued", "done"))
+j <- Job(state = "queued")
 j$state <- "done"
 j$state
 #> [1] "done"
-try(j$state <- "exploded")
+try(j$state <- "unknown")
 #> Error : 1 validation problem in Job
-#>   $state  expected one_of("queued", "done"), got chr[1] "exploded"
-try(j$stat <- "done")
-#> Error : 1 validation problem in Job
-#>   $stat  expected <no such field>, got chr[1] "done"  -- did you mean `state`?
-k <- Job(state = "queued", tries = 0)
-k["tries"] <- 1
-k$tries
-#> [1] 1
-try(k["state"] <- "exploded")
-#> Error : 1 validation problem in Job
-#>   $state  expected one_of("queued", "done"), got chr[1] "exploded"
+#>   $state  expected one_of("queued", "done"), got chr[1] "unknown"
 ```

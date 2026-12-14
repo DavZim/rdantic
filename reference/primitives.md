@@ -1,8 +1,7 @@
 # Primitive vector types
 
-The four atomic vector types, plus `anything` and the null type. Each is
-an ordinary value: call it to validate, subset it with `[` to fix a
-length or add a constraint, combine it with `|`.
+Validate atomic vectors. Coercion is limited to lossless conversions;
+set `options(rdantic.strict = TRUE)` to disable it.
 
 ## Usage
 
@@ -28,14 +27,7 @@ Objects of class `type`.
 
 - x:
 
-  The value to validate.
-
-## Details
-
-Coercion is lossless only. A whole double becomes an integer and an
-integer becomes a double; `1.5` never becomes `1L`, `"1"` never becomes
-`1`, and a classed atomic such as a `Date` is never quietly unclassed.
-Set `options(rdantic.strict = TRUE)` to switch coercion off entirely.
+  Value to validate.
 
 ## See also
 
@@ -46,34 +38,84 @@ Set `options(rdantic.strict = TRUE)` to switch coercion off entirely.
 ## Examples
 
 ``` r
-int(c(1, 2, 3))   # whole doubles become integers
-#> [1] 1 2 3
-num(2L)           # integers become doubles
-#> [1] 2
-chr(factor("a"))  # factors become characters
-#> [1] "a"
-lgl(c(TRUE, NA))
-#> [1] TRUE   NA
-anything(list(1, "a"))
-#> [[1]]
-#> [1] 1
-#> 
-#> [[2]]
-#> [1] "a"
-#> 
-
-try(int(1.5))     # lossy
+# whole doubles become integers, nothing gets rounded
+int(c(1, 2))
+#> [1] 1 2
+try(int(1.5))
 #> Error : 1 validation problem in int
 #>   <value>  expected int, got num[1] 1.5  -- not a whole number
-try(int("3"))     # strings are never parsed
+
+# integers become doubles
+num(2L)
+#> [1] 2
+
+# strings are never parsed
+try(int("3"))
 #> Error : 1 validation problem in int
 #>   <value>  expected int, got chr[1] "3"  -- strings are never parsed implicitly
-try(int(1e10))    # outside integer range
-#> Error : 1 validation problem in int
-#>   <value>  expected int, got num[1] 1e+10  -- outside integer range; use num
+try(num("1.5"))
+#> Error : 1 validation problem in num
+#>   <value>  expected num, got chr[1] "1.5"  -- strings are never parsed implicitly
 
-int[1]            # exactly one integer
-#> <type> int[1]
-num[. > 0]        # positive doubles
-#> <type> num[. > 0]
+# no implicit conversion between types
+chr("a")
+#> [1] "a"
+try(chr(1))
+#> Error : 1 validation problem in chr
+#>   <value>  expected chr, got num[1] 1
+lgl(TRUE)
+#> [1] TRUE
+try(lgl(1))
+#> Error : 1 validation problem in lgl
+#>   <value>  expected lgl, got num[1] 1  -- 0/1 is not TRUE/FALSE
+
+# without [ ] any length is accepted, including zero
+int(integer(0))
+#> integer(0)
+
+# [n] fixes the length
+int[2](c(1, 2))
+#> [1] 1 2
+try(int[2](1))
+#> Error : 1 validation problem in int[2]
+#>   <value>  expected int[2], got num[1] 1  -- length is 1, not 2
+
+# [rule] checks the values, `.` is the value
+num[. > 0](c(1, 2))
+#> [1] 1 2
+try(num[. > 0](c(1, -2)))
+#> Error : 1 validation problem in num[. > 0]
+#>   <value>  expected num[. > 0], got num[2]  -- fails at element 2
+
+# & combines conditions inside a rule, chained [ ] work too
+num[. > 0 & . < 10](5)
+#> [1] 5
+try(num[. > 0 & . < 10](12))
+#> Error : 1 validation problem in num[. > 0 & . < 10]
+#>   <value>  expected num[. > 0 & . < 10], got num[1] 12
+try(num[. > 0 & . < 10](-1))
+#> Error : 1 validation problem in num[. > 0 & . < 10]
+#>   <value>  expected num[. > 0 & . < 10], got num[1] -1
+num[. > 0][. < 10](5)
+#> [1] 5
+try(num[. > 0][. < 10](12))
+#> Error : 1 validation problem in num[. > 0][. < 10]
+#>   <value>  expected num[. > 0][. < 10], got num[1] 12
+int[2][. > 0 & . < 10](c(1, 2))
+#> [1] 1 2
+try(int[2][. > 0 & . < 10](c(1, 20)))
+#> Error : 1 validation problem in int[2][. > 0 & . < 10]
+#>   <value>  expected int[2][. > 0 & . < 10], got num[2]  -- fails at element 2
+
+# | allows alternatives, | NULL makes a value optional
+(int[1] | chr[1])("seven")
+#> [1] "seven"
+try((int[1] | chr[1])(TRUE))
+#> Error : 1 validation problem in int[1] | chr[1]
+#>   <value>  expected int[1] | chr[1], got lgl[1] TRUE
+(int[1] | NULL)(NULL)
+#> NULL
+try((int[1] | NULL)("a"))
+#> Error : 1 validation problem in int[1] | NULL
+#>   <value>  expected int[1] | NULL, got chr[1] "a"  -- strings are never parsed implicitly
 ```

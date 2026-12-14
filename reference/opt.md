@@ -1,7 +1,6 @@
 # Make a type optional
 
-Shorthand for `T | NULL`, and the readable way to write a self-reference
-or a forward reference by name.
+Shorthand for `T | NULL`; a string can name a struct.
 
 ## Usage
 
@@ -13,7 +12,7 @@ opt(t)
 
 - t:
 
-  A type, or a struct name.
+  A type or struct name.
 
 ## Value
 
@@ -26,6 +25,4 @@ opt(int[1])(NULL)
 #> NULL
 opt(int[1])(3)
 #> [1] 3
-opt("User")
-#> <type> User | NULL
 ```

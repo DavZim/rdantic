@@ -1,8 +1,7 @@
 # Create a type
 
-A type is a closure that validates a value and an attached `spec`
-describing it. Calling the type validates and returns the value;
-everything else in rdantic is built by composing types.
+A type validates values when called and stores its schema and other
+metadata.
 
 ## Usage
 
@@ -14,23 +13,21 @@ new_type(name, validate, schema = function() list(), ...)
 
 - name:
 
-  The type's name, used in error messages and in
-  [`print()`](https://rdrr.io/r/base/print.html).
+  Type name used in messages.
 
 - validate:
 
-  `function(x, path)` returning the (possibly coerced) value, or the
-  result of
-  [`.bad()`](https://davzim.github.io/rdantic/reference/dot-bad.md)/[`.fail()`](https://davzim.github.io/rdantic/reference/dot-fail.md).
+  `function(x, path)` returning a value or a
+  [`problem()`](https://davzim.github.io/rdantic/reference/problem.md)
+  result.
 
 - schema:
 
-  `function()` returning the JSON Schema fragment for the type.
+  `function()` returning a JSON Schema fragment.
 
 - ...:
 
-  Extra entries stored in the spec, such as `scalar`, `empty`,
-  `default`, `elt` or `members`.
+  Extra entries stored in the type spec.
 
 ## Value
 
@@ -39,19 +36,34 @@ An object of class `type`.
 ## Examples
 
 ``` r
-even <- new_type(
-  "even",
-  validate = function(x, path) {
-    if (is.numeric(x) && all(x %% 2 == 0)) x else rdantic:::.bad(path, "even", type_of(x))
-  },
-  schema = function() list(type = "integer", multipleOf = 2)
-)
+# validate returns the value, or a problem() to reject it
+even <- new_type("even", function(x, path) {
+  if (!is.numeric(x)) return(problem(path, "even", type_of(x)))
+  if (any(x %% 2 != 0)) return(problem(path, "even", type_of(x), "odd"))
+  x
+})
 even(c(2, 4))
 #> [1] 2 4
 try(even(3))
 #> Error : 1 validation problem in even
-#>   <value>  expected even, got num[1]
-schema(even)
+#>   <value>  expected even, got num[1]  -- odd
+try(even("a"))
+#> Error : 1 validation problem in even
+#>   <value>  expected even, got chr[1]
+
+# the type works in structs, where path points to the field
+Slot <- struct("Slot", n = even)
+try(Slot(n = 3))
+#> Error : 1 validation problem in Slot
+#>   $n  expected even, got num[1]  -- odd
+
+# schema is optional, but shows up in schema()
+even2 <- new_type(
+  "even",
+  function(x, path) x,
+  schema = function() list(type = "integer", multipleOf = 2)
+)
+schema(even2)
 #> $type
 #> [1] "integer"
 #> 

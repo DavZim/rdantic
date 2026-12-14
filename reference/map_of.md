@@ -1,8 +1,7 @@
-# Map types
+# Create a map type
 
-The map counterpart of `list_of(T)`: arbitrary keys, one value type,
-kept by name – and what a JSON object with arbitrary keys parses into. A
-failure is reported by key rather than by position.
+Accepts a named list with arbitrary keys. Each value is validated
+against `t`.
 
 ## Usage
 
@@ -20,51 +19,112 @@ map_of(t)
 
 A type.
 
-## Details
-
-Reach for `list_of(a = T, b = T)` instead when the key set is fixed and
-known up front.
-
 ## See also
 
 [`list_of()`](https://davzim.github.io/rdantic/reference/list_of.md) for
-an array, or a fixed key set.
+arrays or fixed keys.
 
 ## Examples
 
 ``` r
-budget <- map_of(int[1][. > 0])
-budget(list(cpu = 4, memory = 16))
+# map_of() versus list_of(cpu = T, mem = T): any keys, or declared ones
+more <- list(cpu = 4, mem = 16, gpu = 1)
+map_of(int[1])(more)
 #> $cpu
 #> [1] 4
 #> 
-#> $memory
+#> $mem
 #> [1] 16
 #> 
-try(budget(list(cpu = 4, memory = 0)))
-#> Error : 1 validation problem in map_of(int[1][. > 0])
-#>   $memory  expected int[1][. > 0], got num[1] 0
-try(map_of(int[1])(list(1, 2)))         # unnamed input is list_of(), not this
+#> $gpu
+#> [1] 1
+#> 
+list_of(cpu = int[1], mem = int[1])(more)
+#> $cpu
+#> [1] 4
+#> 
+#> $mem
+#> [1] 16
+#> 
+try(list_of(cpu = int[1], mem = int[1])(list(cpu = 4)))
+#> Error : 1 validation problem in list_of(cpu, mem)
+#>   $mem  expected int[1], got <missing>
+map_of(int[1])(list())
+#> named list()
+
+# any keys, one value type
+budget <- map_of(int[1])
+budget(list(cpu = 4, mem = 16))
+#> $cpu
+#> [1] 4
+#> 
+#> $mem
+#> [1] 16
+#> 
+try(budget(list(cpu = 4, 16)))
 #> Error : 1 validation problem in map_of(int[1])
 #>   <value>  expected map_of(int[1]), got list[2]  -- every key must be named
+try(budget(list(cpu = 4, mem = "lots")))
+#> Error : 1 validation problem in map_of(int[1])
+#>   $mem  expected int[1], got chr[1] "lots"  -- strings are never parsed implicitly
 
-schema(budget)
-#> $type
-#> [1] "object"
-#> 
-#> $additionalProperties
-#> $additionalProperties$type
-#> [1] "integer"
-#> 
-#> $additionalProperties$description
-#> [1] "satisfies . > 0"
-#> 
-#> 
-from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
+# any number of keys, including none
+budget(list(cpu = 4, mem = 16, disk = 100, gpu = 1))
 #> $cpu
 #> [1] 4
 #> 
-#> $memory
+#> $mem
 #> [1] 16
 #> 
+#> $disk
+#> [1] 100
+#> 
+#> $gpu
+#> [1] 1
+#> 
+budget(list())
+#> named list()
+
+# every bad value is reported
+try(budget(list(cpu = "a", mem = "b")))
+#> Error : 2 validation problems in map_of(int[1])
+#>   $cpu  expected int[1], got chr[1] "a"  -- strings are never parsed implicitly
+#>   $mem  expected int[1], got chr[1] "b"  -- strings are never parsed implicitly
+
+# the input must be a list
+try(budget(c(cpu = 4, mem = 16)))
+#> Error : 1 validation problem in map_of(int[1])
+#>   <value>  expected map_of(int[1]), got num[2]
+try(budget(NULL))
+#> Error : 1 validation problem in map_of(int[1])
+#>   <value>  expected map_of(int[1]), got NULL
+
+# the value type can have a rule, or be a map itself
+positive <- map_of(int[1][. > 0])
+positive(list(cpu = 4, mem = 16))
+#> $cpu
+#> [1] 4
+#> 
+#> $mem
+#> [1] 16
+#> 
+try(positive(list(cpu = 4, mem = 0)))
+#> Error : 1 validation problem in map_of(int[1][. > 0])
+#>   $mem  expected int[1][. > 0], got num[1] 0
+
+nested <- map_of(map_of(int[1]))
+nested(list(a = list(x = 1), b = list(y = 2)))
+#> $a
+#> $a$x
+#> [1] 1
+#> 
+#> 
+#> $b
+#> $b$y
+#> [1] 2
+#> 
+#> 
+try(nested(list(a = list(x = "no"))))
+#> Error : 1 validation problem in map_of(map_of(int[1]))
+#>   $a$x  expected int[1], got chr[1] "no"  -- strings are never parsed implicitly
 ```

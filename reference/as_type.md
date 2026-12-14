@@ -1,14 +1,11 @@
-# Interpret a value as a type
+# Convert a value to a type
 
-Types are values, so most of the API accepts either a type, `NULL`
-(meaning the null type), a string (meaning a struct looked up by name)
-or an S7 class (see
-[`s7_type()`](https://davzim.github.io/rdantic/reference/s7_type.md)).
+Accepts an existing type, `NULL`, a struct name, or an S7 class.
 
 ## Usage
 
 ``` r
-as_type(x)
+as_type(x, env = parent.frame())
 ```
 
 ## Arguments

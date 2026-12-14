@@ -13,68 +13,71 @@ library(rdantic)
 #>     date
 ```
 
-Every validation failure in rdantic – from a bare type, a struct, or a
-typed function – has the same shape: a list of problems, each naming the
-path where it occurred, what was expected, what arrived, and (often) a
-hint about why. This vignette covers the three ways to get at that
-information, and when to reach for each.
-
-## Errors are machine-readable
-
-By default, a failed validation throws a condition of class
-`typed_error` whose `$problems` field is a list of `path` / `expected` /
-`got` / `hint` records – so tooling can consume it, not just people.
+Every failure, from a bare type, a struct or a function, has the same
+form: a list of problems. Each has a `path`, what was `expected`, what
+was `got`, and sometimes a `hint` after `--`.
 
 ``` r
 
 User <- struct("User", id = int[1], name = chr[1])
+```
 
-tryCatch(User(id = "x", name = 1), typed_error = function(e)
-  data.frame(
-    path     = vapply(e$problems, `[[`, "", "path"),
-    expected = vapply(e$problems, `[[`, "", "expected"),
-    got      = vapply(e$problems, `[[`, "", "got")
-  ))
+## Throwing errors
+
+A failed validation signals an error of class `typed_error`. The
+problems are in `$problems`:
+
+``` r
+
+User(id = "x", name = 1)
+#> Error:
+#> ! 2 validation problems in User
+#>   $id    expected int[1], got chr[1] "x"  -- strings are never parsed implicitly
+#>   $name  expected chr[1], got num[1] 1
+
+res <- tryCatch(User(id = "x", name = 1), typed_error = function(e) e$problems)
+
+data.frame(
+  path     = vapply(res, `[[`, "", "path"),
+  expected = vapply(res, `[[`, "", "expected"),
+  got      = vapply(res, `[[`, "", "got")
+)
 #>    path expected        got
 #> 1   $id   int[1] chr[1] "x"
 #> 2 $name   chr[1]   num[1] 1
 ```
 
-Because `typed_error` is a distinct condition class,
-[`tryCatch()`](https://rdrr.io/r/base/conditions.html) can single it out
-from other errors a call might raise.
+## Avoid throwing errors
 
-## Validating without throwing
-
-When wrong input is *expected* rather than exceptional – a web form, a
-file upload, a config file – throwing on every bad value is the wrong
-shape.
+If bad input is routine (forms, uploads, config files),
 [`try_parse()`](https://davzim.github.io/rdantic/reference/try_parse.md)
-returns the same problem records instead of raising them:
+returns the problems instead. It gives a list with `ok`, `value` and
+`problems`:
 
 ``` r
 
 r <- try_parse(User, list(id = 1.5, name = "Ada"))
-r$ok
-#> [1] FALSE
-str(r$problems[[1]])
-#> List of 4
-#>  $ path    : chr "$id"
-#>  $ expected: chr "int[1]"
-#>  $ got     : chr "num[1] 1.5"
-#>  $ hint    : chr "not a whole number"
+str(r)
+#> List of 3
+#>  $ ok      : logi FALSE
+#>  $ value   : NULL
+#>  $ problems:List of 1
+#>   ..$ :List of 4
+#>   .. ..$ path    : chr "$id"
+#>   .. ..$ expected: chr "int[1]"
+#>   .. ..$ got     : chr "num[1] 1.5"
+#>   .. ..$ hint    : chr "not a whole number"
+
+try_parse(User, list(id = 1, name = "Ada"))$value
+#> <User>
+#>   id   : 1L
+#>   name : "Ada"
 ```
 
-[`try_parse()`](https://davzim.github.io/rdantic/reference/try_parse.md)
-returns a list with `ok`, `value` (the validated/coerced value when `ok`
-is `TRUE`) and `problems` (always a list, empty when there is nothing to
-report).
+## Checking validity
 
-## A yes/no answer
-
-When only “is this valid” matters, not why,
 [`is_valid()`](https://davzim.github.io/rdantic/reference/is_valid.md)
-skips building any problem detail and returns a plain `TRUE`/`FALSE`:
+returns `TRUE` or `FALSE`:
 
 ``` r
 
@@ -84,22 +87,19 @@ is_valid(User, list(id = 1.5, name = "Ada"))
 #> [1] FALSE
 ```
 
-## Picking one
+## When to use which function
 
-| Situation | Use |
+| Wrong input is… | Use |
 |----|----|
-| Wrong input is a bug in the caller | let it throw, or `tryCatch(..., typed_error = ...)` |
-| Wrong input is routine (forms, uploads, config) | `try_parse(T, x)` |
-| Only need a yes/no answer | `is_valid(T, x)` |
-| The type is in a variable, not a literal | `parse_as(T, x)` (same as `T(x)`) |
+| a bug in the caller | throw an error, or `tryCatch(..., typed_error = )` |
+| routine | `try_parse(T, x)` |
+| only a yes/no question | `is_valid(T, x)` |
+| and the type is in a variable | `parse_as(T, x)`, same as `T(x)` |
 
 ## Turning checks off
 
-Validation has a real, if small, cost.
-[`fn()`](https://davzim.github.io/rdantic/reference/fn.md) checks can be
-disabled globally with `options(rdantic.check = FALSE)` once a typed
-function’s contract is trusted – see
+`options(rdantic.check = FALSE)` skips the checks of
+[`fn()`](https://davzim.github.io/rdantic/reference/fn.md), see
 [`vignette("typed-functions")`](https://davzim.github.io/rdantic/articles/typed-functions.md).
-There is no equivalent switch for structs or bare types: their whole
-purpose is that an instance can never become invalid, so disabling their
-checks is not offered.
+Structs and types have no such switch, because a struct instance should
+never be invalid.

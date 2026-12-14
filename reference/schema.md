@@ -1,6 +1,6 @@
-# JSON Schema for a type
+# Get a type's JSON Schema
 
-JSON Schema for a type
+Get a type's JSON Schema
 
 ## Usage
 
@@ -12,14 +12,12 @@ schema(t)
 
 - t:
 
-  A type, or anything
-  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md)
-  accepts.
+  A type or value accepted by
+  [`as_type()`](https://davzim.github.io/rdantic/reference/as_type.md).
 
 ## Value
 
-A list matching the JSON Schema shape; pass it to
-[`to_json()`](https://davzim.github.io/rdantic/reference/to_json.md).
+A JSON Schema fragment as a list.
 
 ## Examples
 
@@ -27,33 +25,5 @@ A list matching the JSON Schema shape; pass it to
 schema(int[1])
 #> $type
 #> [1] "integer"
-#> 
-schema(one_of("a", "b"))
-#> $enum
-#> $enum[[1]]
-#> [1] "a"
-#> 
-#> $enum[[2]]
-#> [1] "b"
-#> 
-#> 
-schema(list_of(cpu = int[1]))
-#> $type
-#> [1] "object"
-#> 
-#> $properties
-#> $properties$cpu
-#> $properties$cpu$type
-#> [1] "integer"
-#> 
-#> 
-#> 
-#> $required
-#> $required[[1]]
-#> [1] "cpu"
-#> 
-#> 
-#> $additionalProperties
-#> [1] TRUE
 #> 
 ```

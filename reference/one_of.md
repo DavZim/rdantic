@@ -1,9 +1,6 @@
-# Enumeration of literal values
+# Accept one of several literal values
 
-Accepts exactly one of the given values and returns it. Comparison is
-type aware: `one_of("1", "2")` does not accept the number `1`, because
-[`match()`](https://rdrr.io/r/base/match.html) would have stringified
-it.
+Values must match both the value and its type.
 
 ## Usage
 
@@ -15,7 +12,7 @@ one_of(...)
 
 - ...:
 
-  The permitted values.
+  Allowed values.
 
 ## Value
 
@@ -23,8 +20,8 @@ A type.
 
 ## See also
 
-[`fct()`](https://davzim.github.io/rdantic/reference/fct.md) for the
-same idea with a factor result.
+[`fct()`](https://davzim.github.io/rdantic/reference/fct.md) for a
+factor result.
 
 ## Examples
 
@@ -38,16 +35,4 @@ try(role("root"))
 try(one_of("1", "2")(1))
 #> Error : 1 validation problem in one_of("1", "2")
 #>   <value>  expected one_of("1", "2"), got num[1] 1  -- the literals have a different type
-
-one_of("admin", "user") %default% "user"
-#> <type> one_of("admin", "user")  (default: "user")
-schema(role)
-#> $enum
-#> $enum[[1]]
-#> [1] "admin"
-#> 
-#> $enum[[2]]
-#> [1] "user"
-#> 
-#> 
 ```

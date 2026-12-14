@@ -1,10 +1,14 @@
-# Describe a struct and its fields
+# Add descriptions to a struct
 
-Adds JSON Schema descriptions after a struct has been declared. This is
-useful when descriptions are long enough that keeping them beside each
-type would obscure the structure. The returned struct replaces the
-registered definition of the same name, so assign the result back to the
-original name.
+Descriptions appear in
+[`schema()`](https://davzim.github.io/rdantic/reference/schema.md). When
+the struct is handed to an LLM (for example through
+[`to_ellmer_type()`](https://davzim.github.io/rdantic/reference/to_ellmer_type.md)),
+the descriptions are the prompt for each field: they tell the model what
+to put there. `describe()` describes all fields of a struct at once; use
+[`desc()`](https://davzim.github.io/rdantic/reference/desc.md) (or
+`%doc%`) to describe a single type, e.g. when defining a field. Assign
+the returned definition back to the struct name.
 
 ## Usage
 
@@ -20,71 +24,38 @@ describe(x, ..., . = NULL)
 
 - ...:
 
-  Field descriptions, named for fields in `x`.
+  Named descriptions for fields in `x`.
 
 - .:
 
-  The struct description. When omitted, the existing description is
-  preserved.
+  The struct description, or `NULL` to keep the current one.
 
 ## Value
 
-A new struct definition carrying the descriptions.
+A new struct definition.
 
-## Details
+## See also
 
-Multiline descriptions are dedented: blank first and last lines and the
-indentation shared by every nonblank line are removed. This makes R raw
-strings convenient for long prose.
+[`desc()`](https://davzim.github.io/rdantic/reference/desc.md) for
+describing a single type.
 
 ## Examples
 
 ``` r
 User <- struct("DescribedUser", id = int[1], name = chr[1]) |>
-  describe(
-    . = r"(
-      A user returned by the accounts API.
-    )",
-    id = "Stable user identifier.",
-    name = "Full display name."
-  )
-schema(User)
-#> $type
-#> [1] "object"
-#> 
-#> $title
-#> [1] "DescribedUser"
-#> 
-#> $description
-#> [1] "A user returned by the accounts API."
-#> 
-#> $properties
-#> $properties$id
-#> $properties$id$type
-#> [1] "integer"
-#> 
-#> $properties$id$description
-#> [1] "Stable user identifier."
-#> 
-#> 
-#> $properties$name
-#> $properties$name$type
-#> [1] "string"
-#> 
-#> $properties$name$description
-#> [1] "Full display name."
-#> 
-#> 
-#> 
-#> $required
-#> $required[[1]]
-#> [1] "id"
-#> 
-#> $required[[2]]
-#> [1] "name"
-#> 
-#> 
-#> $additionalProperties
-#> [1] FALSE
-#> 
+  describe(. = "An account user.", id = "Stable identifier.")
+schema(User)$description # "An account user."
+#> [1] "An account user."
+schema(User)$properties$id$description
+#> [1] "Stable identifier."
+
+# the same with desc(): one type at a time, while defining the struct
+User2 <- struct(
+  "DescribedUser2",
+  .description = "An account user.",
+  id = desc(int[1], "Stable identifier."),
+  name = chr[1]
+)
+schema(User2)$properties$id$description
+#> [1] "Stable identifier."
 ```

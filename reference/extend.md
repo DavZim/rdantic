@@ -1,8 +1,7 @@
-# Subclass a struct
+# Extend a struct
 
-The child gets the parent's fields plus its own, inherits the parent's
-class – so it is accepted wherever the parent is – and may retype a
-parent field by repeating its name.
+The child inherits the parent's fields and class. Repeat a field name to
+replace its type.
 
 ## Usage
 
@@ -14,12 +13,11 @@ extend(.parent, ...)
 
 - .parent:
 
-  The struct to extend, or an S7 class.
+  A struct or S7 class.
 
 - ...:
 
-  The subclass's name as the single unnamed string, then extra or
-  replacement fields.
+  The child name, then any added or replacement fields.
 
 ## Value
 
@@ -33,21 +31,9 @@ A constructor of class `typed_struct`.
 ## Examples
 
 ``` r
-Animal <- struct("Animal", name = chr[1], legs = int[1] %default% 4L)
+Animal <- struct("Animal", name = chr[1], legs = int[1])
 Bird <- extend(Animal, "Bird", can_fly = lgl[1])
-
 tweety <- Bird(name = "Tweety", legs = 2, can_fly = TRUE)
-tweety
-#> <Bird>
-#>   name    : "Tweety"
-#>   legs    : 2L
-#>   can_fly : TRUE
-inherits(tweety, "Animal")
+inherits(tweety, "Animal") # TRUE
 #> [1] TRUE
-is_valid(Animal, tweety)
-#> [1] TRUE
-
-# a child may retype a parent field
-fields(extend(Animal, "Centipede", legs = int[1][. > 50]))
-#> [1] "name" "legs"
 ```

@@ -13,88 +13,88 @@ library(rdantic)
 #>     date
 ```
 
-R has three quiet failure modes this vignette’s types guard against: a
-`Date` is a number wearing a class, a factor is an integer wearing
-labels, and a plain string is neither until something parses it. rdantic
-gives each of these its own type instead of letting them silently
-interoperate with plain numbers and strings.
+In R a `Date` is a number with a class, and a factor is an integer with
+labels. rdantic keeps them apart from plain numbers and strings.
 
 ## Dates and datetimes
 
-`date` accepts `Date` vectors, `datetime` accepts `POSIXct` vectors.
-Unlike plain numbers, ISO-8601 text *is* parsed – it is the one
-unambiguous serialization of an instant – but never silently to `NA`:
-text that does not parse is an error, not a missing value.
+`date` accepts `Date` and `datetime` accepts `POSIXct`. ISO-8601 text is
+parsed, because it is unambiguous. Text that does not parse is an error,
+never `NA`:
 
 ``` r
 
-date("2024-05-17")                        # ISO-8601 is unambiguous, so it is parsed
-#> [1] "2024-05-17"
-date(as.Date("2024-05-17"))
+date("2024-05-17")
 #> [1] "2024-05-17"
 datetime("2024-05-17T09:30:00")
 #> [1] "2024-05-17 09:30:00 UTC"
 
-date("17/05/2024")                        # wrong layout, not a silent NA
+date("17/05/2024")
 #> Error:
 #> ! 1 validation problem in date
 #>   <value>  expected date, got chr[1] "17/05/2024"  -- expected YYYY-MM-DD
-date(19860)                               # a number is not a date
+date(19860)
 #> Error:
 #> ! 1 validation problem in date
 #>   <value>  expected date, got num[1] 19860  -- wrap it explicitly: as.Date()
-num(Sys.Date())                           # ... and a date is never silently a number
+num(Sys.Date())
 #> Error:
 #> ! 1 validation problem in num
-#>   <value>  expected num, got date[1] "2026-10-15"  -- a <Date> is never silently unclassed
+#>   <value>  expected num, got date[1] "2026-12-14"  -- a <Date> is never silently unclassed
 ```
 
-Like any other type, a date can carry a length or be used inside a union
-or a container:
+For other input formats or more complex temporal values, define a custom
+type with
+[`type_from()`](https://davzim.github.io/rdantic/reference/type_from.md)
+or
+[`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md).
+See [Types in
+depth](https://davzim.github.io/rdantic/articles/types-in-depth.md) and
+[Extending
+rdantic](https://davzim.github.io/rdantic/articles/extending-rdantic.md).
+
+Like any type, they take a length and can be nested in structs, unions
+and containers:
 
 ``` r
 
-date[1]                                   # exactly one date
+date[1]
 #> <type> date[1]
 parse_as(date, c("2024-01-01", "2024-06-30"))
 #> [1] "2024-01-01" "2024-06-30"
 ```
 
-## Restricted factors
+## Factors
 
-`fct(a, b, ...)` accepts a factor with exactly those levels, and
-promotes character input whose values are all among them. Use
-[`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md)
-([`vignette("types-in-depth")`](https://davzim.github.io/rdantic/articles/types-in-depth.md))
-when a plain string should come out; use
-[`fct()`](https://davzim.github.io/rdantic/reference/fct.md) when a
-factor with a fixed, ordered level set should.
+`fct(...)` accepts a factor with exactly these levels, and turns
+character input into one when all values are valid levels:
 
 ``` r
 
 size <- fct("low", "mid", "high")
-size("mid")                               # character, promoted to a factor
+size("mid")
 #> [1] mid
 #> Levels: low mid high
 levels(size(c("high", "low")))
 #> [1] "low"  "mid"  "high"
-size("enormous")                          # not one of the declared levels
+size("enormous")
 #> Error:
 #> ! 1 validation problem in fct("low", "mid", "high")
 #>   <value>  expected fct("low", "mid", "high"), got chr[1] "enormous"  -- levels are low, mid, high
-
-fct()(factor("anything"))                 # fct() with no levels: any factor, no coercion
-#> [1] anything
-#> Levels: anything
 ```
+
+[`fct()`](https://davzim.github.io/rdantic/reference/fct.md) without
+levels accepts any factor and converts nothing.
+
+Use [`one_of()`](https://davzim.github.io/rdantic/reference/one_of.md)
+if you want a plain string back, and
+[`fct()`](https://davzim.github.io/rdantic/reference/fct.md) if you want
+a factor.
 
 ## Missing values
 
-`NA` sails through most R operators without complaint. `no_na(T)` wraps
-any type to additionally reject it – see
-[`vignette("types-in-depth")`](https://davzim.github.io/rdantic/articles/types-in-depth.md)
-for [`no_na()`](https://davzim.github.io/rdantic/reference/no_na.md)
-alongside the other combinators.
+[`no_na()`](https://davzim.github.io/rdantic/reference/no_na.md) works
+with any type:
 
 ``` r
 

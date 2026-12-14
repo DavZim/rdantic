@@ -1,5 +1,45 @@
 # Changelog
 
+## rdantic 0.3.3
+
+- Rewrote the README, vignettes and function documentation to be shorter
+  and example-driven.
+- Printing a type made with
+  [`s7_type()`](https://davzim.github.io/rdantic/reference/s7_type.md)
+  lists the property types, like a struct.
+- Printing a struct shows the struct description and the field
+  descriptions set with
+  [`desc()`](https://davzim.github.io/rdantic/reference/desc.md) or
+  [`describe()`](https://davzim.github.io/rdantic/reference/describe.md).
+- A failing whole-frame rule such as `frame(...)[all(.$net <= .$gross)]`
+  names the failing rows.
+- Chained rules such as `int[1][. > 0][. < 130]` give one schema
+  description (`satisfies . > 0 and . < 130`) instead of a duplicate
+  `description` key.
+- [`ref()`](https://davzim.github.io/rdantic/reference/ref.md) looks a
+  struct up like a variable, starting where
+  [`ref()`](https://davzim.github.io/rdantic/reference/ref.md) was
+  written, so structs with the same name in different packages or
+  functions no longer collide. The struct must be assigned to a variable
+  of the same name, otherwise
+  [`ref()`](https://davzim.github.io/rdantic/reference/ref.md) falls
+  back to the session-wide lookup by name.
+- [`extend()`](https://davzim.github.io/rdantic/reference/extend.md)
+  keeps its parent struct, so
+  [`as_s7_class()`](https://davzim.github.io/rdantic/reference/as_s7_class.md)
+  no longer looks it up by name.
+- The redefinition warning is now rare: it only appears if an earlier
+  [`ref()`](https://davzim.github.io/rdantic/reference/ref.md) had to
+  resolve it through the session-wide lookup.
+- [`problem()`](https://davzim.github.io/rdantic/reference/problem.md)
+  reports a validation problem from a custom
+  [`new_type()`](https://davzim.github.io/rdantic/reference/new_type.md)
+  validator, so examples no longer need `rdantic:::.bad()`.
+- [`fn_body()`](https://davzim.github.io/rdantic/reference/fn_body.md)
+  returns the expression you wrote as the body of a typed function.
+  [`body()`](https://rdrr.io/r/base/body.html) returns the code that
+  does the checking.
+
 ## rdantic 0.3.2
 
 ### New features
