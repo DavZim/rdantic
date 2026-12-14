@@ -230,3 +230,12 @@ test_that("s7_struct() checks its own arguments", {
   expect_error(s7_struct("TBad", int[1]), "must be named")
   expect_error(s7_struct("TBad", a = int[1], .parent = "TBase"), "an S7 class")
 })
+
+test_that("printing an s7_type lists the property types", {
+  skip_if_not_installed("S7")
+  Pt <- S7::new_class(
+    "Pt",
+    properties = list(x = S7::class_double, n = S7::class_character)
+  )
+  expect_output(print(s7_type(Pt)), "<s7> Pt\n  x : num\n  n : chr", fixed = TRUE)
+})

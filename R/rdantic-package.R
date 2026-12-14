@@ -1,38 +1,48 @@
-#' rdantic: declared types, checked at the boundary
+#' Runtime types for R values
 #'
-#' A proof-of-concept port of pydantic's central idea to R: declare what a value
-#' is, once, and have it checked where it enters your code, with coercion only
-#' where nothing can be lost and a complete report where it cannot.
+#' Declare a type once, then validate values as they enter your code.
 #'
-#' Types are ordinary values built from operators R already has:
-#'
-#' * [primitives] -- `int`, `num`, `chr`, `lgl`, `anything`
-#' * [datetimes] and [fct()] -- `date`, `datetime`, factors
-#' * `T[n]` and `T[. > 0]` -- length and constraints, see [`[.type`]
-#' * `A | B`, [opt()], [no_na()], [one_of()], `%default%`
-#' * [list_of()], [map_of()] and [frame()] -- lists, maps and data frames
-#' * [struct()], [extend()], [partial()] -- records
-#' * [fn()] -- typed functions
-#' * [parse_as()], [try_parse()], [from_json()], [to_json()], [schema()]
+#' Main entry points:
+#' * [primitives], [datetimes], [fct()]
+#' * [list_of()], [map_of()], [frame()], [struct()]
+#' * [fn()], [parse_as()], [try_parse()], [from_json()], [to_json()], [schema()]
 #'
 #' @section Options:
-#' `rdantic.strict` switches coercion off, so a value must already be the right
-#' R type. `rdantic.check` set to `FALSE` skips the checks in [fn()].
+#' * `rdantic.strict = TRUE` disables coercion.
+#' * `rdantic.check = FALSE` disables checks in [fn()].
 #'
 #' @examples
-#' Order <- struct("Order",
-#'   id         = int[1][. > 0],
-#'   qty        = int[1][. > 0],
-#'   unit_price = num[1][. >= 0],
-#'   coupon     = num[1][0 <= . & . <= 1] %default% 0
-#' )
+#' # a struct checks its fields on creation and on assignment
+#' User <- struct("User", id = int[1], name = chr[1], email = opt(chr[1]))
+#' u <- User(id = 1, name = "Ada")
+#' u
+#' try(User(id = "x", name = "Ada"))
+#' try(u$id <- "2")
 #'
-#' Order(id = 1042, qty = 3, unit_price = 19.99)
-#' try(Order(id = "1042", qty = 3, unit_price = 19.99, coupon = 1.2))
+#' # parse_as() throws, try_parse() returns the problems instead
+#' parse_as(int[1], 3)
+#' try(parse_as(int[1], 1.5))
+#' try_parse(int[1], 1.5)
 #'
-#' net <- fn(o = Order, ~ num[1][. >= 0], {
-#'   o$qty * o$unit_price * (1 - o$coupon)
-#' })
-#' net(Order(id = 1, qty = 3, unit_price = 19.99))
-#' @keywords internal
+#' # typed functions check arguments and return value
+#' double <- fn(x = int[1], ~ int[1], { x * 2L })
+#' double(2)
+#' try(double("a"))
+#'
+#' # JSON in, JSON out, and a JSON Schema
+#' from_json(User, '{"id": 1, "name": "Ada"}')
+#' try(from_json(User, '{"id": "a", "name": "Ada"}'))
+#' to_json(User(id = 1, name = "Ada"))
+#' to_json(schema(User))
+#'
+#' # strict mode turns off coercion
+#' int(c(1, 2))
+#' options(rdantic.strict = TRUE)
+#' try(int(c(1, 2)))
+#' options(rdantic.strict = FALSE)
+#'
+#' # check = FALSE turns off the checks in fn()
+#' options(rdantic.check = FALSE)
+#' try(double("a"))
+#' options(rdantic.check = TRUE)
 "_PACKAGE"

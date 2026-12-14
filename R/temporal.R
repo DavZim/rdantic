@@ -1,13 +1,5 @@
-#' Build a date or time type
-#'
-#' @param name The type name.
-#' @param cls The R class that is accepted as-is.
-#' @param parse `function(x)` parsing character input.
-#' @param shape The accepted text layout, shown as a hint.
-#' @param json The JSON Schema `format` value.
-#' @param empty The zero-length value of this type.
-#' @return A type.
-#' @keywords internal
+#' Build a date or time type.
+#' @noRd
 #' @examples
 #' rdantic:::.temporal(
 #'   "ymd", "Date", function(x) as.Date(x, "%Y-%m-%d"),
@@ -50,26 +42,30 @@
 
 #' Date and time types
 #'
-#' `date` accepts `Date` vectors, `datetime` accepts `POSIXct` vectors. Unlike
-#' numbers, ISO-8601 text *is* parsed, because it is the one unambiguous
-#' serialisation of an instant -- but never silently to `NA`: text that does
-#' not parse is an error.
+#' `date` accepts `Date` values and ISO dates. `datetime` accepts `POSIXct`
+#' values and ISO date-times.
 #'
 #' @format Objects of class `type`.
-#' @param x The value to validate.
+#' @param x Value to validate.
 #' @name datetimes
 #' @seealso [primitives], [fct()]
 #' @examples
+#' # ISO text is parsed, Date objects pass as they are
 #' date("2024-05-17")
 #' date(as.Date("2024-05-17"))
 #' datetime("2024-05-17T09:30:00")
 #'
-#' try(date("17/05/2024"))        # wrong layout, not a silent NA
-#' try(date(19860))               # a number is not a date
-#' try(num(Sys.Date()))           # ... and a date is not a number
+#' # text that does not parse is an error, never a silent NA
+#' try(date("17/05/2024"))
 #'
-#' date[1]                        # exactly one date
+#' # numbers are not dates, and dates are not numbers
+#' try(date(19860))
+#' try(num(Sys.Date()))
+#'
+#' # [1] fixes the length, vectors work too
+#' date[1]
 #' parse_as(date, c("2024-01-01", "2024-06-30"))
+#' try(date[1](c("2024-01-01", "2024-06-30")))
 NULL
 
 #' @rdname datetimes
@@ -102,24 +98,27 @@ datetime <- .temporal(
 
 #' Factor type
 #'
-#' `fct(a, b, ...)` accepts a factor with exactly those levels, and promotes
-#' character input whose values are all among them. `fct()` with no arguments
-#' accepts any factor and never coerces.
+#' With levels, accepts factors with those levels and converts matching strings.
+#' Without levels, accepts factors without converting.
 #'
-#' Use [one_of()] when you want a plain string out, and `fct()` when you want a
-#' factor with a fixed, ordered level set.
-#'
-#' @param ... The levels, in order.
+#' @param ... Allowed levels, in order.
 #' @return A type.
 #' @export
 #' @seealso [one_of()], [primitives]
 #' @examples
+#' # a fixed, ordered set of levels
 #' size <- fct("low", "mid", "high")
 #' size("mid")
+#'
+#' # matching text is converted, the levels stay as declared
 #' levels(size(c("high", "low")))
 #' try(size("enormous"))
 #'
+#' # without levels, any factor passes and nothing is converted
 #' fct()(factor("anything"))
+#' try(fct()("anything"))
+#'
+#' # the levels end up in the JSON Schema
 #' schema(size)
 fct <- function(...) {
   levs <- as.character(c(...))

@@ -1,6 +1,8 @@
 # rdantic 0.3.3
 
 * Rewrote the README, vignettes and function documentation to be shorter and example-driven.
+* Printing a type made with `s7_type()` lists the property types, like a struct.
+* `problem()` reports a validation problem from a custom `new_type()` validator, so examples no longer need `rdantic:::.bad()`.
 * `fn_body()` returns the expression you wrote as the body of a typed function. `body()` returns the code that does the checking.
 
 # rdantic 0.3.2

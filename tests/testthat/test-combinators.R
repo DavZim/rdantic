@@ -100,3 +100,12 @@ test_that("union schema falls back to anyOf for structured members", {
   s <- schema(chr | NULL)
   expect_identical(s$anyOf, list(list(type = "array", items = list(type = "string")), list(type = "null")))
 })
+
+test_that("a failing rule on a struct names the struct and says why", {
+  R <- struct("RuleRange", lo = num[1], hi = num[1])[.$lo <= .$hi]
+  expect_error(
+    R(list(lo = 3, hi = 1)),
+    "got <RuleRange>  -- `.$lo <= .$hi` is FALSE",
+    fixed = TRUE
+  )
+})

@@ -1,51 +1,31 @@
-#' Is the S7 package available?
-#'
-#' S7 is a suggested dependency: everything here is reachable only through a
-#' value that S7 itself created, so the check can never fail in the middle of
-#' a validation.
-#'
-#' @return `TRUE` when S7 can be loaded.
-#' @keywords internal
+#' Check whether S7 is installed.
+#' @noRd
 #' @examples
 #' rdantic:::.has_s7()
 .has_s7 <- function() requireNamespace("S7", quietly = TRUE)
 
-#' Require S7
-#'
-#' @param what The function that needs it, for the message.
-#' @return Nothing; throws when the package is missing.
-#' @keywords internal
+#' Check that S7 is installed before using S7 support.
+#' @noRd
 #' @examples
 #' rdantic:::.need_s7("s7_type()")
 .need_s7 <- function(what)
   if (!.has_s7()) stop(what, " needs the S7 package", call. = FALSE)
 
-#' Is this an S7 class object?
-#'
-#' @param x Any R value.
-#' @return `TRUE` for the object `S7::new_class()` returns.
-#' @keywords internal
+#' Identify S7 class objects.
+#' @noRd
 #' @examples
 #' rdantic:::.is_s7_class(int)
 .is_s7_class <- function(x) inherits(x, "S7_class")
 
-#' Is this an instance of an S7 class?
-#'
-#' A class object is itself an `S7_object`, so it has to be excluded.
-#'
-#' @param x Any R value.
-#' @return `TRUE` for an S7 instance.
-#' @keywords internal
+#' Identify S7 instances, excluding class objects.
+#' @noRd
 #' @examples
 #' rdantic:::.is_s7_object(1)
 .is_s7_object <- function(x)
   inherits(x, "S7_object") && !inherits(x, "S7_class")
 
-#' The class name of an S7 class
-#'
-#' @param cls An S7 class.
-#' @return A single string.
-#' @keywords internal
+#' Get an S7 class name.
+#' @noRd
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE))
 #'   rdantic:::.s7_name(S7::new_class("Blip"))
@@ -54,17 +34,8 @@
   if (is.null(n)) "S7_object" else n
 }
 
-#' Translate an S7 property class into a type
-#'
-#' S7 describes a property's class; rdantic describes its shape as well. The
-#' mapping keeps what transfers -- the base types, `Date`, `POSIXct`, unions
-#' and nested S7 classes -- and falls back to [anything] rather than inventing
-#' a constraint S7 never made.
-#'
-#' @param cl A property class: an S7 base class, S3 class, union, class object
-#'   or `NULL`.
-#' @return A type.
-#' @keywords internal
+#' Map an S7 property class to an rdantic type.
+#' @noRd
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE))
 #'   rdantic:::.s7_prop_type(S7::class_character)
@@ -100,11 +71,7 @@
   anything
 }
 
-#' An unconstrained data-frame type for S7 properties
-#'
-#' @return A type accepting any data frame and JSON arrays of row objects.
-#' @keywords internal
-#' @noRd
+# Accept data frames and parsed JSON row objects.
 .s7_data_frame <- function()
   new_type(
     "data.frame",
@@ -123,21 +90,8 @@
       list(type = "array", items = list(type = "object"))
   )
 
-#' The typed fields of an S7 class
-#'
-#' A class built by [as_s7_class()] carries the struct it came from, so a
-#' round trip keeps the original field types instead of the erased
-#' `class_any` the properties were declared with. Otherwise the property
-#' classes are translated one by one. A property is optional exactly when it
-#' declares a `default`, which is the same rule `%default%` follows.
-#'
-#' A property with a `getter` and no `setter` is computed, so it is not a
-#' field: nothing can supply it, and requiring it would make every such class
-#' impossible to parse.
-#'
-#' @param cls An S7 class.
-#' @return A named list of types, in declaration order.
-#' @keywords internal
+#' Map S7 properties to rdantic field types.
+#' @noRd
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE))
 #'   names(rdantic:::.s7_fields(
@@ -166,44 +120,73 @@
 
 #' Use an S7 class as a type
 #'
-#' The class becomes an ordinary rdantic type: it can be a struct field, an
-#' argument of [fn()], the element type of [list_of()], and it parses a plain
-#' list -- so [from_json()] builds real S7 objects, property by property, with
-#' every problem reported under its path.
+#' S7 properties are mapped to rdantic types where possible; unmapped properties
+#' accept any value.
+#' Lists are parsed into S7 objects using those property types.
 #'
-#' Property classes are translated where they carry over (`class_integer`,
-#' `class_double`, `class_character`, `class_logical`, `class_list`,
-#' `class_Date`, `class_POSIXct`, unconstrained `class_data.frame` values,
-#' unions, and nested S7 classes); anything else validates as [anything]. A
-#' property is required unless it declares a `default`. Expression-valued
-#' defaults remain S7's responsibility and are evaluated for each instance.
-#' Computed properties (a getter without a setter) are not input fields.
-#'
-#' [as_type()] calls this for you, so an S7 class can be written directly
-#' wherever a type is expected.
-#'
-#' @param cls An S7 class, as returned by `S7::new_class()`.
+#' @param cls An S7 class from `S7::new_class()`.
 #' @return A type.
 #' @export
-#' @seealso [as_s7_class()] for the other direction.
+#' @seealso [as_s7_class()] for the reverse conversion.
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE)) {
-#'   library(S7)   # for `@`, which S7 supplies on R < 4.3
+#'   library(S7)
 #'
-#'   Pin <- new_class("Pin", properties = list(
-#'     lat = class_double,
-#'     lon = class_double
-#'   ))
+#'   # base S7: a class with typed properties, checked on creation
+#'   # and on assignment, but only for objects you build with Point()
+#'   Point <- S7::new_class(
+#'     "Point",
+#'     properties = list(x = S7::class_double, y = S7::class_double)
+#'   )
+#'   p <- Point(x = 1, y = 2)
+#'   p@x
+#'   try(Point(x = "a", y = 2))
+#'   try(p@x <- "a")
 #'
-#'   s7_type(Pin)
-#'   schema(Pin)
+#'   # S7 has no way to check a plain list or a function argument
+#'   try(Point(list(x = 1, y = 2)))
 #'
-#'   # an S7 class used as a struct field
-#'   Trip <- struct("Trip", label = chr[1], start = Pin)
-#'   t <- from_json(Trip, '{"label": "home", "start": {"lat": 1, "lon": 2}}')
-#'   t$start
+#'   # rdantic: s7_type() turns the class into an rdantic type
+#'   PointType <- s7_type(Point)
+#'   # printing shows the property types, like a struct
+#'   PointType
 #'
-#'   try(from_list(Trip, list(label = "home", start = list(lat = "x", lon = 2))))
+#'   # a list is parsed into a Point, using the property types
+#'   from_list(PointType, list(x = 1, y = 2))
+#'
+#'   # failures are reported per field, all at once
+#'   try(from_list(PointType, list(x = "a")))
+#'
+#'   # extra keys are ignored
+#'   from_list(PointType, list(x = 1, y = 2, z = 3))
+#'
+#'   # an existing Point passes, anything else does not
+#'   PointType(p)
+#'   try(PointType(1))
+#'
+#'   # together: a typed function that takes S7 objects or plain lists
+#'   norm1 <- fn(pt = PointType, ~ num[1], { abs(pt@x) + abs(pt@y) })
+#'   norm1(p)
+#'   norm1(list(x = -1, y = 2))
+#'   try(norm1(list(x = 1)))
+#'
+#'   # S7 validators still run when rdantic builds the object
+#'   Range <- S7::new_class(
+#'     "Range",
+#'     properties = list(lo = S7::class_double, hi = S7::class_double),
+#'     validator = function(self) if (self@lo > self@hi) "lo must be <= hi"
+#'   )
+#'   # this triggers the S7 validator
+#'   from_list(s7_type(Range), list(lo = 1, hi = 3))
+#'   try(from_list(s7_type(Range), list(lo = 3, hi = 1)))
+#'
+#'   # the class also gives a JSON Schema
+#'   to_json(schema(PointType))
+#'
+#'   # the same in pure rdantic: a rule on the struct checks several fields
+#'   RangeR <- struct("Range", lo = num[1], hi = num[1])[.$lo <= .$hi]
+#'   from_list(RangeR, list(lo = 1, hi = 3))
+#'   try(from_list(RangeR, list(lo = 3, hi = 1)))
 #' }
 s7_type <- function(cls) {
   .need_s7("s7_type()")
@@ -250,28 +233,10 @@ s7_type <- function(cls) {
   )
 }
 
-#' Where S7 classes made from structs are kept
-#'
-#' Keyed by name and field signature, so converting the same struct twice
-#' yields the same class and `S7::S7_inherits()` keeps working.
-#'
-#' @keywords internal
-#' @noRd
+# Cache generated S7 classes by name and field signature.
 .s7_cache <- new.env(parent = emptyenv())
 
-#' Validate a property the way rdantic validates a field
-#'
-#' An S7 `validator` may only return a message, so it can neither coerce nor
-#' raise a `typed_error`. A `setter` can do both, which is why every property
-#' gets one.
-#'
-#' @param field The property name.
-#' @param t The field's type.
-#' @param owner The class name, for the error's first line.
-#' @param optional Whether the field has a default.
-#' @return A `function(self, value)` suitable for `S7::new_property()`.
-#' @keywords internal
-#' @noRd
+# Build an S7 setter that validates with an rdantic field type.
 .s7_setter <- function(field, t, owner, optional) {
   force(field)
   force(t)
@@ -289,19 +254,7 @@ s7_type <- function(cls) {
   }
 }
 
-#' Decide what a generated class inherits and what it declares itself
-#'
-#' S7 keeps a parent's property definition and silently ignores a
-#' redeclaration, so a narrower type on an inherited field would never run.
-#' Flattening is the honest answer: the type is enforced, the S7 inheritance
-#' is not, and the caller is told.
-#'
-#' @param name The class being built.
-#' @param fields Every field it has, inherited ones included.
-#' @param parent_cls The parent S7 class, or `NULL`.
-#' @return A list of `parent` and the `own` fields to declare.
-#' @keywords internal
-#' @noRd
+# Choose the parent class and properties for a generated S7 class.
 .s7_split <- function(name, fields, parent_cls) {
   if (is.null(parent_cls))
     return(list(parent = S7::S7_object, own = fields))
@@ -331,16 +284,7 @@ s7_type <- function(cls) {
   )
 }
 
-#' Build the S7 class for a set of typed fields
-#'
-#' @param name The class name.
-#' @param own The fields to declare as properties.
-#' @param parent The parent S7 class.
-#' @param origin The struct the class came from, kept on it so the field types
-#'   survive the trip back through [s7_type()].
-#' @return An S7 class.
-#' @keywords internal
-#' @noRd
+# Build an S7 class from typed fields.
 .s7_build <- function(name, own, parent, origin) {
   props <- lapply(stats::setNames(nm = names(own)), function(n) {
     fs <- .spec(own[[n]])
@@ -353,59 +297,73 @@ s7_type <- function(cls) {
   # package = NULL: the class belongs to the caller's struct, not to rdantic
   cls <- S7::new_class(name, parent = parent, package = NULL, properties = props)
   attr(cls, "rdantic_struct") <- origin
+  .s7_origins[[.s7_name(cls)]] <- cls
   cls
+}
+
+# S7 >= 1.0 drops custom attributes from S7::S7_class(obj), so generated
+# classes are remembered by name and matched by their constructor.
+.s7_origins <- new.env(parent = emptyenv())
+
+#' Get the S7 class of an object, keeping rdantic's struct attribute.
+#' @noRd
+#' @examples
+#' if (requireNamespace("S7", quietly = TRUE)) {
+#'   Pt <- s7_struct("ClassOfDemo", x = num[1])
+#'   rdantic:::.s7_class_of(Pt(x = 1))
+#' }
+.s7_class_of <- function(x) {
+  cls <- S7::S7_class(x)
+  if (!is.null(attr(cls, "rdantic_struct"))) return(cls)
+  known <- .s7_origins[[.s7_name(cls)]]
+  same <- !is.null(known) &&
+    identical(attr(known, "constructor"), attr(cls, "constructor"))
+  if (same) known else cls
 }
 
 #' Define an S7 class with rdantic field types
 #'
-#' [struct()] with an S7 class as the result: the fields are declared exactly
-#' as they would be for a struct, and what comes back is a real S7 class whose
-#' properties validate -- and coerce -- through those types on construction and
-#' on `@<-`, raising the usual `typed_error`.
+#' Fields use rdantic types and are checked on construction and property
+#' assignment. Use [as_s7_class()] to convert an existing struct instead.
 #'
-#' Unlike [struct()], the name is *not* registered, so [ref()] and `opt("Name")`
-#' will not resolve it: a name in that registry means something that builds
-#' instances, and this builds S7 objects. Pass the class itself instead -- it
-#' is a value, and a type.
-#'
-#' @param .name The class's name, as a single string.
-#' @param ... Named fields, one type each.
-#' @param .description The JSON Schema `"description"` for [schema()], or
-#'   `NULL` to omit it.
-#' @param .parent An S7 class to inherit from, or `NULL`. Its properties are
-#'   inherited as typed fields.
-#' @param .extra `"forbid"` rejects unknown keys when parsing a list into the
-#'   class; the default `"ignore"` drops them.
+#' @param .name A single class name.
+#' @param ... Named fields and their types.
+#' @param .description The JSON Schema description, or `NULL`.
+#' @param .parent An S7 parent class, or `NULL`.
+#' @param .extra `ignore` drops unknown input fields; `forbid` rejects them.
 #' @return An S7 class.
 #' @export
-#' @seealso [as_s7_class()] to convert an existing struct, [struct()] for the
-#'   plain-list equivalent.
+#' @seealso [as_s7_class()], [struct()]
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE)) {
-#'   library(S7)   # for `@`, which S7 supplies on R < 4.3
+#'   library(S7)
+#'   Account <- s7_struct("Account", id = int[1], credit = num[1] %default% 0)
+#'   account <- Account(id = 1)
+#'   account@credit # 0, the default
+#'   account@credit <- 10L # stored as double
+#'   typeof(account@credit)
+#'   try(account@id <- "bad")
 #'
-#'   Account <- s7_struct("Account",
-#'     id     = int[1][. > 0],
-#'     email  = chr[1][grepl("@", ., fixed = TRUE)],
-#'     credit = num[1][. >= 0] %default% 0
+#'   # cross-field checks: put an S7 validator on a parent class
+#'   RangeBase <- new_class(
+#'     "RangeBase",
+#'     abstract = TRUE,
+#'     validator = function(self) if (self@lo > self@hi) "lo must be <= hi"
 #'   )
+#'   Range <- s7_struct(
+#'     "Range",
+#'     lo = num[1],
+#'     hi = num[1],
+#'     .parent = RangeBase
+#'   )
+#'   Range(lo = 1, hi = 3)
+#'   try(Range(lo = "a", hi = 1)) # field types: rdantic
+#'   try(Range(lo = 3, hi = 1)) # relation between fields: S7 validator
 #'
-#'   a <- Account(id = 1, email = "ada@example.org")
-#'   a@credit
-#'
-#'   a@credit <- 10L   # coerced to double, exactly as rdantic would
-#'   typeof(a@credit)
-#'
-#'   try(a@id <- 0)
-#'   try(Account(id = 1))
-#'
-#'   # it is a type, so it parses, validates and describes itself
-#'   from_json(Account, '{"id": 2, "email": "bob@example.org"}')
-#'   schema(Account)$required
-#'
-#'   Premium <- s7_struct("Premium", tier = one_of("gold", "silver"),
-#'                        .parent = Account)
-#'   S7_inherits(Premium(id = 1, email = "a@b.org", tier = "gold"), Account)
+#'   # the pure rdantic version of the same check uses a rule on a struct
+#'   RangeR <- struct("Range", lo = num[1], hi = num[1])[.$lo <= .$hi]
+#'   from_list(RangeR, list(lo = 1, hi = 3))
+#'   try(from_list(RangeR, list(lo = 3, hi = 1)))
 #' }
 s7_struct <- function(
   .name,
@@ -433,46 +391,24 @@ s7_struct <- function(
   .s7_build(.name, split$own, split$parent, origin)
 }
 
-#' Turn a struct into an S7 class
+#' Convert a struct to an S7 class
 #'
-#' The properties are the struct's fields and every one of them validates
-#' through its rdantic type on construction and on `@<-`, coercing where
-#' rdantic would coerce and raising the same `typed_error`. Use it to hand an
-#' rdantic-checked record to code that expects S7 -- `S7::prop()`, `@`, and
-#' S7 generics all work on the result.
+#' The S7 properties validate and coerce through the struct's field types.
+#' Retyping an inherited field flattens the S7 hierarchy with a warning.
 #'
-#' Properties are declared `S7::class_any`, because the real constraint is the
-#' rdantic type, not S7's class check. A struct made with [extend()] becomes
-#' an S7 subclass of its parent's class; if it retypes one of the parent's
-#' fields the hierarchy is flattened with a warning, because S7 keeps the
-#' parent's property definition and the narrower type would be ignored.
-#'
-#' Reach for [s7_struct()] instead when there is no struct to convert.
-#'
-#' @param x A struct, or anything [as_type()] accepts that resolves to one.
-#' @param .name The class name; defaults to the struct's.
+#' @param x A struct or value accepted by [as_type()] that resolves to one.
+#' @param .name The class name; defaults to the struct name.
 #' @return An S7 class.
 #' @export
-#' @seealso [s7_struct()], [s7_type()] for the other direction.
+#' @seealso [s7_struct()], [s7_type()] for the reverse conversion.
 #' @examples
 #' if (requireNamespace("S7", quietly = TRUE)) {
-#'   library(S7)   # for `@`, which S7 supplies on R < 4.3
-#'
-#'   Account <- struct("Account",
-#'     id     = int[1][. > 0],
-#'     email  = chr[1][grepl("@", ., fixed = TRUE)],
-#'     credit = num[1][. >= 0] %default% 0
-#'   )
-#'   S7Account <- as_s7_class(Account)
-#'
-#'   a <- S7Account(id = 1, email = "ada@example.org")
-#'   a@credit
-#'
-#'   a@credit <- 10L   # coerced to double, exactly as rdantic would
-#'   typeof(a@credit)
-#'
-#'   try(a@id <- 0)
-#'   try(S7Account(id = 1))
+#'   library(S7)
+#'   Record <- struct("Record", id = int[1])
+#'   S7Record <- as_s7_class(Record)
+#'   record <- S7Record(id = 1)
+#'   record@id
+#'   try(record@id <- "bad")
 #' }
 as_s7_class <- function(x, .name = NULL) {
   .need_s7("as_s7_class()")

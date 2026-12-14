@@ -1,51 +1,55 @@
-#' Report a validation failure
-#'
-#' A validator returns the (possibly coerced) value on success, or the object
-#' built here on failure, so the happy path allocates nothing beyond the value
-#' itself. [.is_bad()] tells the two apart.
-#'
-#' @param problems A list of `{path, expected, got, hint}` records.
-#' @return A list of problem records, of class `typed_problems`.
-#' @keywords internal
+#' Wrap validation problems in a typed_problems result.
+#' @noRd
 #' @examples
-#' p <- rdantic:::.fail(list(list(path = "$x", expected = "int", got = "chr[1]")))
+#' prob <- list(path = "$x", expected = "int", got = "chr[1]")
+#' p <- rdantic:::.fail(list(prob))
 #' rdantic:::.is_bad(p)
 .fail <- function(problems) structure(problems, class = "typed_problems")
 
-#' Report a single validation failure
-#'
-#' @param path Where the bad value sits, e.g. `"$user$id"`. `""` is the value
-#'   itself.
-#' @param expected Name of the type that was expected.
-#' @param got Description of what arrived, usually from [.got()].
-#' @param hint Optional one-line explanation of how to fix it.
-#' @return A `typed_problems` object holding one record.
-#' @keywords internal
+#' Create a validation problem.
+#' @noRd
 #' @examples
 #' rdantic:::.bad("$id", "int[1]", "chr[1] \"x\"", "strings are never parsed")
 .bad <- function(path, expected, got, hint = NULL)
   .fail(list(list(path = path, expected = expected, got = got, hint = hint)))
 
-#' Is a validator result a failure?
+#' Report a validation problem
 #'
-#' @param r The return value of a validator.
-#' @return `TRUE` if `r` carries problems rather than a value.
-#' @keywords internal
+#' Use it inside the `validate` function of [new_type()] to say that a value
+#' is not allowed.
+#' rdantic adds the problem to the error message, including the path.
+#'
+#' @param path Where the value sits, as given to `validate`.
+#' @param expected What was expected, e.g. `"even"`.
+#' @param got What was found, e.g. `type_of(x)`.
+#' @param hint Optional extra text shown after the message.
+#' @return A problem, to be returned from `validate`.
+#' @export
+#' @seealso [new_type()], [type_of()]
+#' @examples
+#' problem("$id", "int[1]", "chr[1]", "use a number")
+#'
+#' # return it from a validator to reject a value
+#' even <- new_type("even", function(x, path) {
+#'   if (!is.numeric(x)) return(problem(path, "even", type_of(x)))
+#'   if (any(x %% 2 != 0)) return(problem(path, "even", type_of(x), "odd"))
+#'   x
+#' })
+#' even(c(2, 4))
+#' try(even(3))
+#' try(even("a"))
+problem <- function(path, expected, got, hint = NULL)
+  .bad(path, expected, got, hint)
+
+#' Check whether a validator returned problems.
+#' @noRd
 #' @examples
 #' rdantic:::.is_bad(1L)
 #' rdantic:::.is_bad(rdantic:::.bad("", "int", "chr[1]"))
 .is_bad <- function(r) inherits(r, "typed_problems")
 
-#' Rename the expectation of top-level problems
-#'
-#' A wrapper type such as `int[1]` delegates to `int`, then relabels whatever
-#' came back so the message names the composed type, not the inner one.
-#'
-#' @param r A `typed_problems` object.
-#' @param path The path whose records should be relabelled.
-#' @param name The type name to put in `expected`.
-#' @return A `typed_problems` object.
-#' @keywords internal
+#' Set the expected type on top-level problems.
+#' @noRd
 #' @examples
 #' rdantic:::.relabel(rdantic:::.bad("", "int", "num[1] 1.5"), "", "int[1]")
 .relabel <- function(r, path, name)
@@ -54,39 +58,21 @@
     p
   }))
 
-#' Validation context
-#'
-#' `strict` caches `getOption("rdantic.strict")` for the duration of one
-#' top-level validation instead of re-reading it per value. `parsing` marks
-#' input that came from JSON or a plain list, which is the only place where
-#' list-shaped input is reshaped into vectors and data frames.
-#'
-#' @keywords internal
-#' @noRd
+# Store validation settings for the current call.
 .ctx <- new.env(parent = emptyenv())
 .ctx$strict <- NULL
 .ctx$parsing <- FALSE
 
-#' Is coercion switched off?
-#'
-#' @return `TRUE` when `rdantic.strict` is on, using the cached value if one
-#'   top-level validation is already running.
-#' @keywords internal
+#' Read the active strict-coercion setting.
+#' @noRd
 #' @examples
 #' rdantic:::.strict()
 .strict <- function()
   if (is.null(.ctx$strict)) isTRUE(getOption("rdantic.strict", FALSE)) else
     .ctx$strict
 
-#' Run one top-level validation
-#'
-#' Establishes the validation context and restores whatever was there before,
-#' so nested entries (a struct inside a `from_json()`) keep the outer settings.
-#'
-#' @param expr The validation to run. Evaluated in the caller's frame.
-#' @param parsing Whether the input came from JSON or a plain list.
-#' @return The value of `expr`.
-#' @keywords internal
+#' Run validation with a scoped context.
+#' @noRd
 #' @examples
 #' rdantic:::.entry(rdantic:::.strict())
 .entry <- function(expr, parsing = FALSE) {
@@ -101,21 +87,42 @@
   expr
 }
 
-#' Describe the type of a value the way rdantic names types
+#' Describe an R value
 #'
-#' Length is part of the description, because in R it is part of the type:
-#' `int[1]` and `int[3]` are different shapes with different bugs.
+#' Includes the value's length in the type name.
 #'
 #' @param x Any R value.
-#' @return A single string, e.g. `"int[3]"`, `"<User>"`, `"data.frame[2 x 3]"`.
+#' @return A string such as `"int[3]"` or `"data.frame[2 x 3]"`.
 #' @export
 #' @examples
+#' # atomic vectors: type name and length
 #' type_of(1:3)
-#' type_of(1.5)
+#' type_of(c(1.5, 2))
 #' type_of("a")
-#' type_of(Sys.Date())
-#' type_of(data.frame(a = 1:2))
+#' type_of(c(TRUE, NA))
+#' type_of(character(0))
+#'
+#' # NULL and lists
 #' type_of(NULL)
+#' type_of(list(1, 2))
+#' type_of(list(a = 1))
+#'
+#' # dates, factors and data frames
+#' type_of(Sys.Date())
+#' type_of(Sys.time())
+#' type_of(factor(c("a", "b")))
+#' type_of(data.frame(a = 1:2))
+#'
+#' # structs show their name
+#' Point <- struct("Point", x = num[1], y = num[1])
+#' type_of(Point(x = 1, y = 2))
+#'
+#' # other classes use their first class name
+#' type_of(1i)
+#' type_of(as.raw(1))
+#'
+#' # this is the "got" part of error messages
+#' try(int[2](1.5))
 type_of <- function(x) {
   if (is.null(x)) return("NULL")
   if (inherits(x, "typed_instance")) return(paste0("<", class(x)[1], ">"))
@@ -132,14 +139,8 @@ type_of <- function(x) {
   sprintf("%s[%d]", base, length(x))
 }
 
-#' Describe a value for an error message
-#'
-#' Like [type_of()], but a scalar also shows its value -- which is usually the
-#' thing the reader needs.
-#'
-#' @param x Any R value.
-#' @return A single string.
-#' @keywords internal
+#' Describe a value for an error message.
+#' @noRd
 #' @examples
 #' rdantic:::.got(1.5)
 #' rdantic:::.got(c(1, 2))
@@ -151,12 +152,8 @@ type_of <- function(x) {
   if (is.atomic(x)) paste(t, deparse1(x)) else t
 }
 
-#' Suggest the name the user probably meant
-#'
-#' @param name The name that was not found.
-#' @param candidates The names that exist.
-#' @return A hint string, or `NULL` when nothing is close enough.
-#' @keywords internal
+#' Suggest a matching name.
+#' @noRd
 #' @examples
 #' rdantic:::.did_you_mean("nmae", c("name", "id"))
 #' rdantic:::.did_you_mean("zzz", c("name", "id"))
@@ -168,18 +165,8 @@ type_of <- function(x) {
     sprintf("did you mean `%s`?", candidates[i]) else NULL
 }
 
-#' Reject names that would collide with generated code's own bindings
-#'
-#' `fn()` and `struct()` splice user-supplied names into generated code
-#' alongside a handful of internal bookkeeping variables; a name equal to one
-#' of those would silently shadow it instead of erroring, so this rejects the
-#' collision up front instead.
-#'
-#' @param nms The supplied names.
-#' @param reserved The names that must not be used.
-#' @param what What kind of name this is, e.g. `"argument"` or `"field"`.
-#' @return Nothing; throws when a reserved name is used.
-#' @keywords internal
+#' Reject names reserved by generated code.
+#' @noRd
 #' @examples
 #' rdantic:::.reject_reserved(c("x", "y"), c(".r_"), "argument")
 #' try(rdantic:::.reject_reserved(c(".r_"), c(".r_"), "argument"))
@@ -193,18 +180,11 @@ type_of <- function(x) {
     ), call. = FALSE)
 }
 
-#' Throw a validation error
-#'
-#' Every problem is reported, one per line, each with its path, what was
-#' expected, what arrived, and a hint when there is one. The condition carries
-#' the records in `$problems` so tooling can consume them.
-#'
-#' @param problems A `typed_problems` object or a plain list of records.
-#' @param context What was being validated, used in the first line.
-#' @return Nothing; throws a condition of class `typed_error`.
-#' @keywords internal
+#' Throw a typed validation error.
+#' @noRd
 #' @examples
-#' try(rdantic:::.abort(rdantic:::.bad("$id", "int[1]", "chr[1] \"x\""), "User"))
+#' bad <- rdantic:::.bad("$id", "int[1]", "chr[1] \"x\"")
+#' try(rdantic:::.abort(bad, "User"))
 .abort <- function(problems, context) {
   problems <- unclass(problems)
   n <- length(problems)
@@ -237,14 +217,8 @@ type_of <- function(x) {
   ))
 }
 
-#' Throw a typed error that is about the type, not about a value
-#'
-#' Used for things like an unresolvable [ref()], which must still be catchable
-#' as `typed_error` rather than escaping as a bare `simpleError`.
-#'
-#' @param msg The message to show.
-#' @return Nothing; throws a condition of class `typed_error`.
-#' @keywords internal
+#' Throw a typed validation error.
+#' @noRd
 #' @examples
 #' try(rdantic:::.abort_msg("unknown struct `Nope`"))
 .abort_msg <- function(msg)

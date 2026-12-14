@@ -18,79 +18,187 @@ knitr::opts_chunk$set(
 library(rdantic)
 ```
 
-R has three shapes for "more than one of something", and rdantic has one container type
-for each: `list_of()` for an array, `map_of()` for arbitrary-key/one-value-type maps, and
-`frame()` for a data.frame with typed columns. `list_of()` also has a second form for a
-fixed key set. This vignette covers when to reach for which; see `vignette("structs")` for
-when a record deserves a name and a class instead.
+| Data | Type |
+|---|---|
+| unnamed list, one element type | `list_of(T)` |
+| named list, any keys, one value type | `map_of(T)` |
+| named list, fixed keys | `list_of(a = T, b = T)` |
+| rows and columns | `frame(col = T, ...)` |
+| a record with a name and class | `struct()`, see `vignette("structs")` |
 
-## `list_of(T)`: an array of one type
+## `list_of(T)`
 
-`list_of(T)` accepts an unnamed list of any length, all elements of type `T`. A named
-list is rejected -- that is `map_of()`'s job, so the two never overlap.
+Every element must be `T` (eg. `chr[1]`, `int[2]`, `dbl[3]`, but can also be `list_of(T)` or `map_of(T)` etc.).
+The list itself must be unnamed, like `list("a", "b")` and not `list(a = "x")`:
 
 ```{r, error = TRUE}
 tags <- list_of(chr[1])
+
+# unnamed list, every element is a string
 tags(list("a", "b"))
-tags(list(a = "x"))              # a named list is map_of(), not this
+
+# one element has the wrong type
+tags(list("a", 2))
 ```
 
-## `map_of(T)`: arbitrary keys, one value type
-
-`map_of(T)` is the map counterpart: any keys, one value type, kept by name. A failure is
-reported by key rather than by position -- and this is what a JSON object with arbitrary
-keys parses into (see `vignette("json-and-schemas")`).
+A list with names is a different shape: a lookup from key to value.
+`list_of()` rejects it, even if every value has the right type.
+The message points you to `map_of()`:
 
 ```{r, error = TRUE}
-budget <- map_of(int[1][. > 0])
-budget(list(cpu = 4, memory = 16))
-budget(list(cpu = 4, memory = 0, disk = "big"))
-map_of(int[1])(list(1, 2))       # unnamed input is list_of(), not this
+# same values, but named
+tags(list(first = "a", second = "b"))
 
-schema(budget)
+# one name is enough
+tags(list("a", second = "b"))
+
+# map_of() accepts it
+map_of(chr[1])(list(first = "a", second = "b"))
 ```
 
-## `list_of(a = T, b = T, ...)`: a fixed key set
+## `map_of(T)`
 
-Name the arguments of `list_of()` instead of giving it one type, and it becomes a third
-shape: a fixed set of keys with one rule per key -- still a plain named list on the way
-out, with no class and no struct name.
+The keys can be anything, but every value must be `T`.
+The error names the key that failed:
 
 ```{r, error = TRUE}
-limits <- list_of(cpu = int[1][0 < . & . < 12], memory = int[1][0 < . & . < 128])
-limits
+stock <- map_of(int[1][. >= 0])
+stock(list(apple = 12, pear = 0))
+stock(list(apple = 12, kiwi = -3, plum = "many"))
+```
+
+A JSON object with arbitrary keys parses into a `map_of()`:
+
+```{r}
+from_json(map_of(int[1]), '{"apple": 12, "pear": 0, "fig": 7}')
+```
+
+## `list_of(a = T, b = T)`
+
+Name the keys and give each its own type.
+The result is a plain named list:
+
+```{r, error = TRUE}
+limits <- list_of(cpu = int[1][. < 12], memory = int[1][. < 128])
 
 str(limits(list(cpu = 4, memory = 16)))
 limits(list(cpu = 16, memory = 512))
-limits(list(cpu = 4))                    # missing key, reported
+limits(list(cpu = 4))
 ```
 
-Missing keys are reported, `%default%` fills them in, and `.extra = "forbid"` refuses
-unknown ones -- the same record rules `struct()` uses:
+Defaults work as in `struct()`.
+`.extra = "forbid"` rejects keys that are not declared:
 
 ```{r, error = TRUE}
-list_of(cpu = int[1], .extra = "forbid")(list(cpu = 1, junk = 2))
+cfg <- list_of(cpu = int[1] %default% 1L, .extra = "forbid")
+cfg(list())
+cfg(list(cpu = 2, gpu = 1))
 ```
 
-Reach for a struct (`vignette("structs")`) when the record deserves a name, a class and
-inheritance; reach for `list_of(a = T, ...)` when it is just a shape.
-
-## `frame()`: a data.frame with typed columns
-
-`frame()` describes a data.frame: each column is validated as a vector, so the usual
-length and constraint syntax applies to it. A column of the wrong length for the number
-of rows, or a missing column, is an error.
+Ignoring is the default, so a typo is dropped and the real key is reported as missing.
+With `"forbid"` the error names the typo:
 
 ```{r, error = TRUE}
-roster <- frame(id = int, name = chr)
-str(roster(data.frame(id = c(1, 2), name = c("Ada", "Bob"))))
+limits <- list_of(cpu = int[1], mem = int[1])
+strict <- list_of(cpu = int[1], mem = int[1], .extra = "forbid")
 
-roster(data.frame(id = 1))               # missing column
-frame(id = int, .extra = "forbid")(data.frame(id = 1L, junk = 2))
+# memm is dropped, mem is missing
+limits(list(cpu = 4, memm = 16))
+
+# memm is named as unknown
+strict(list(cpu = 4, memm = 16))
 ```
 
-While parsing JSON, an array of objects is reshaped into a data frame, and a row missing
-a key is reported by name instead of quietly producing a list column:
+If the record needs a name, a class or inheritance, use a struct.
+
+## Which list?
+
+The forms differ in what they say about the keys:
+
+| | keys | values |
+|---|---|---|
+| `list_of(T)` | none, the list is unnamed | all `T` |
+| `map_of(T)` | any, but all must be named | all `T` |
+| `list_of(a = T, b = U)` | exactly these, `a` and `b` | one type per key |
+| `struct(a = T, b = U)` | exactly these, `a` and `b` | one type per key, plus a name, defaults and methods |
+
+`map_of()` takes one type, never named arguments, so `map_of(cpu = int[1])` is an error.
+Use `list_of(cpu = int[1])` for that.
+
+The same data against all of them:
+
+```{r, error = TRUE}
+unnamed <- list(4, 16)
+named   <- list(cpu = 4, mem = 16)
+
+# list_of(T): a sequence, names are not allowed
+list_of(int[1])(unnamed)
+list_of(int[1])(named)
+
+# map_of(T): a lookup, every element needs a name
+map_of(int[1])(named)
+map_of(int[1])(unnamed)
+
+# list_of(cpu = T, mem = T): a record with known keys
+list_of(cpu = int[1], mem = int[1])(named)
+list_of(cpu = int[1], mem = int[1])(unnamed)
+
+# struct(cpu = T, mem = T): the same record with a name, built with from_list()
+Server <- struct("Server", cpu = int[1], mem = int[1])
+from_list(Server, named)
+from_list(Server, unnamed)
+```
+
+`list_of(cpu = ..)` returns a plain list.
+A struct returns a typed object that prints with its name, and its errors say `Server` instead of `list_of(cpu, mem)`.
+Both can be nested in other types.
+Use `list_of()` for a quick shape, and a struct when the record has a name worth keeping.
+
+The number of keys is where they differ most.
+`map_of()` accepts any keys, including new ones.
+The fixed form requires its keys and ignores the others:
+
+```{r, error = TRUE}
+more <- list(cpu = 4, mem = 16, gpu = 1)
+
+# any keys: gpu is just another entry
+map_of(int[1])(more)
+
+# fixed keys: gpu is not declared, so it is dropped
+list_of(cpu = int[1], mem = int[1])(more)
+
+# fixed keys: a declared key is required
+list_of(cpu = int[1], mem = int[1])(list(cpu = 4))
+
+# any keys: an empty map is fine
+map_of(int[1])(list())
+```
+
+## `frame(col = T, ...)`
+
+A data frame with typed columns.
+Each column is a vector, so `[ ]` works on it:
+
+```{r, error = TRUE}
+roster <- frame(id = int, name = chr[. != ""])
+
+roster(data.frame(id = c(1, 2), name = c("Ada", "Bob")))
+roster(data.frame(id = 1))
+roster(data.frame(id = 1, name = ""))
+```
+
+A rule on the whole frame can compare columns.
+Inside `[ ]`, `.` is the data frame:
+
+```{r, error = TRUE}
+pay <- frame(name = chr, gross = num, net = num)[all(.$net <= .$gross)]
+
+pay(data.frame(name = "Ada", gross = 100, net = 80))
+pay(data.frame(name = c("Ada", "Bob"), gross = c(100, 50), net = c(80, 90)))
+```
+
+From JSON, an array of objects becomes a data frame.
+A missing key is an error:
 
 ```{r, error = TRUE}
 from_json(roster, '[{"id": 1, "name": "Ada"}, {"id": 2, "name": "Bob"}]')
@@ -98,12 +206,37 @@ from_json(roster, '[{"id": 1}]')
 nrow(from_json(roster, "[]"))
 ```
 
-## Picking one
+`.extra = "forbid"` rejects columns that are not declared:
 
-| Shape of the data | Use |
-|---|---|
-| unnamed, any length, one element type | `list_of(T)` |
-| named, arbitrary keys, one value type | `map_of(T)` |
-| named, fixed keys, one rule each, no class needed | `list_of(a = T, b = T, ...)` |
-| rows and columns | `frame(col = T, ...)` |
-| a record that deserves a name, a class, inheritance | `struct("Name", field = T, ...)` |
+```{r, error = TRUE}
+frame(id = int, .extra = "forbid")(data.frame(id = 1L, junk = 2))
+```
+
+## Strict mode
+
+Containers coerce like their element types do: a whole `4` is accepted as `int[1]`.
+Unknown keys and columns are ignored by default.
+`options(rdantic.strict = TRUE)` turns off coercion, so every element needs its exact type.
+It does not change how unknown keys are handled, that is what `.extra = "forbid"` is for.
+
+```{r, error = TRUE}
+limits <- list_of(cpu = int[1], memory = int[1])
+
+# default: 4 becomes 4L, the extra key is dropped
+str(limits(list(cpu = 4, memory = 16, gpu = 1)))
+
+# strict: no coercion, every element must already have the right type
+options(rdantic.strict = TRUE)
+limits(list(cpu = 4, memory = 16))
+limits(list(cpu = 4L, memory = 16L))
+
+# strict still drops unknown keys
+str(limits(list(cpu = 4L, memory = 16L, gpu = 1L)))
+options(rdantic.strict = FALSE)
+
+# .extra = "forbid": unknown keys are errors
+list_of(cpu = int[1], .extra = "forbid")(list(cpu = 4, gpu = 1))
+```
+
+`rdantic.strict` also applies to `map_of()` and `frame()`.
+See `vignette("types-in-depth")` for what is coerced.

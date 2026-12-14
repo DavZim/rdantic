@@ -94,6 +94,12 @@ test_that("typed_fn accepts any typed function", {
   expect_error(typed_fn(function(x) x), class = "typed_error")
 })
 
+test_that("fn_body returns the written body, not the checking code", {
+  f <- fn(x = int[1], ~ int[1], { x + 1L })
+  expect_identical(fn_body(f), quote({ x + 1L }))
+  expect_error(fn_body(mean), "made by fn")
+})
+
 test_that("fn_type checks a typed function's declared signature", {
   mapper <- fn_type(x = int[1], ~ chr[1])
   good <- fn(x = int[1], ~ chr[1], { as.character(x) })

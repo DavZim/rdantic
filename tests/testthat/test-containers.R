@@ -125,3 +125,13 @@ test_that("frame's schema describes a per-row scalar cell, not a whole-column ve
   expect_identical(s$items$properties$id$type, "integer")
   expect_identical(s$items$properties$name$type, "string")
 })
+
+test_that("a whole-frame rule names the failing rows", {
+  pay <- frame(gross = num, net = num)[all(.$net <= .$gross)]
+  expect_s3_class(pay(data.frame(gross = 100, net = 80)), "data.frame")
+  expect_error(
+    pay(data.frame(gross = c(100, 50), net = c(80, 90))),
+    "`.$net <= .$gross` fails at row 2",
+    fixed = TRUE
+  )
+})

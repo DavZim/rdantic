@@ -27,7 +27,6 @@ Suggests:
     S7,
     testthat (>= 3.0.0)
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 8.0.0
 Collate:
     'problems.R'
     'type.R'
@@ -42,3 +41,4 @@ Collate:
     'rdantic-package.R'
 Config/testthat/edition: 3
 VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.1

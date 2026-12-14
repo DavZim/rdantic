@@ -1,14 +1,14 @@
-#' Convert an instance to plain lists
+#' Convert instances to lists
 #'
-#' Recursively, so nested structs come back as nested named lists.
+#' Converts nested instances recursively; other values keep their shape.
 #'
-#' @param x An instance, a list, or any other value.
-#' @return The same shape with every instance replaced by a named list.
+#' @param x An instance or any other value.
+#' @return The same structure with instances replaced by named lists.
 #' @export
 #' @examples
-#' Pin <- struct("Pin", lat = num[1], lon = num[1])
-#' Trip <- struct("Trip", from = Pin, to = Pin)
-#' str(to_list(Trip(from = Pin(lat = 1, lon = 2), to = Pin(lat = 3, lon = 4))))
+#' Point <- struct("Point", x = num[1], y = num[1])
+#' Route <- struct("Route", start = Point)
+#' to_list(Route(start = Point(x = 1, y = 2)))
 to_list <- function(x) {
   if (inherits(x, "typed_instance"))
     lapply(
@@ -31,36 +31,33 @@ to_list <- function(x) {
 #' @return A named list.
 #' @export
 #' @examples
-#' as.list(struct("Rgb", r = int[1], g = int[1], b = int[1])(r = 1, g = 2, b = 3))
+#' Rgb <- struct("Rgb", r = int[1], g = int[1], b = int[1])
+#' as.list(Rgb(r = 1, g = 2, b = 3)) |> str()
 as.list.typed_instance <- function(x, ...) to_list(x)
 
-#' Require jsonlite
-#'
-#' @return Nothing; throws when the package is missing.
-#' @keywords internal
+#' Check that jsonlite is available before JSON conversion.
+#' @noRd
 #' @examples
 #' rdantic:::.need_jsonlite()
 .need_jsonlite <- function()
   if (!requireNamespace("jsonlite", quietly = TRUE))
     stop("to_json()/from_json() need the jsonlite package", call. = FALSE)
 
-#' Serialise to JSON, guided by the declared types
+#' Convert a value to JSON
 #'
-#' A field declared `[1]` becomes a JSON scalar; any other vector becomes an
-#' array, even with one element. That is the difference R's own types cannot
-#' express and JSON needs.
+#' Declared scalar types such as `int[1]` become JSON scalars. Other vectors
+#' become arrays, including vectors of length one.
 #'
-#' @param x An instance, a schema, or any value jsonlite can handle.
-#' @param pretty Whether to indent the output.
+#' @param x An instance, schema, or value accepted by jsonlite.
+#' @param pretty Whether to indent the JSON.
 #' @param ... Passed to [jsonlite::toJSON()].
 #' @return A `json` string.
 #' @export
 #' @seealso [from_json()], [schema()]
 #' @examples
-#' Tagged <- struct("Tagged", id = int[1], tags = chr, seen = date[1] | NULL)
-#' to_json(Tagged(id = 3, tags = "cobol"))
-#' to_json(Tagged(id = 3, tags = c("a", "b"), seen = as.Date("2024-01-01")))
-#' to_json(schema(Tagged))
+#' Tags <- struct("Tags", id = int[1], tags = chr)
+#' to_json(Tags(id = 3, tags = "r")) # tags is ["r"], not "r"
+#' to_json(Tags(id = 3, tags = c("r", "s")))
 to_json <- function(x, pretty = TRUE, ...) {
   .need_jsonlite()
   jsonlite::toJSON(
@@ -75,24 +72,35 @@ to_json <- function(x, pretty = TRUE, ...) {
   )
 }
 
-#' Convert an rdantic type or schema to an ellmer type
+#' Convert a type or schema for ellmer
 #'
-#' ellmer requires every property in a JSON Schema object to be listed in
-#' `required`, including properties whose value may be `null`. rdantic keeps
-#' nullable fields optional, so this adapter adds those property names while
-#' leaving the original schema unchanged.
+#' Makes every JSON Schema property required, as ellmer expects, without
+#' changing the input schema.
 #'
-#' @param x An rdantic type, or a JSON Schema list returned by [schema()].
+#' @param x An rdantic type or JSON Schema list from [schema()].
 #' @return An ellmer type.
 #' @export
 #' @examples
+#' if (requireNamespace("ellmer", quietly = TRUE)) {
+#'   # an rdantic struct as an ellmer type
+#'   Maybe <- struct("Maybe", value = int[1] | NULL)
+#'   to_ellmer_type(Maybe)
+#' }
+#'
 #' \dontrun{
-#' AgeName <- struct(
-#'   "AgeName",
-#'   age = (int[1][. > 0] | NULL),
-#'   name = (chr[1] | NULL)
+#' # structured extraction: needs an API key, so it is not run here
+#' library(ellmer)
+#' Person <- struct("Person", name = chr[1], age = int[1][. >= 0])
+#'
+#' chat <- chat_openai()
+#' answer <- chat$chat_structured(
+#'   "Ada Lovelace was 36 when she died.",
+#'   type = to_ellmer_type(Person)
 #' )
-#' to_ellmer_type(AgeName)
+#'
+#' # validate the reply, then work with a typed object
+#' person <- from_list(Person, answer)
+#' person$age
 #' }
 to_ellmer_type <- function(x) {
   if (!requireNamespace("ellmer", quietly = TRUE))
@@ -103,11 +111,7 @@ to_ellmer_type <- function(x) {
   ellmer::type_from_schema(to_json(x))
 }
 
-#' Make JSON Schema objects acceptable to ellmer
-#'
-#' @param x A JSON Schema fragment.
-#' @return A copied and normalised JSON Schema fragment.
-#' @keywords internal
+# Copy a schema and mark each property as required for ellmer.
 .ellmer_schema <- function(x) {
   if (!is.list(x)) return(x)
   if (!is.null(x$properties) && is.list(x$properties))
@@ -115,16 +119,8 @@ to_ellmer_type <- function(x) {
   lapply(x, .ellmer_schema)
 }
 
-#' Walk a value alongside its declared type
-#'
-#' A length-1 vector is only unboxed to a JSON scalar when its type says `[1]`
-#' (or `one_of`); otherwise `I()` keeps it an array, so a `tags = "a"` field
-#' declared `chr` serialises as `["a"]`, not `"a"`.
-#'
-#' @param x The value.
-#' @param t Its declared type, or `NULL` when unknown.
-#' @return A structure ready for [jsonlite::toJSON()].
-#' @keywords internal
+#' Prepare values for JSON using their declared types.
+#' @noRd
 #' @examples
 #' rdantic:::.json_ready("a", chr)
 #' rdantic:::.json_ready("a", chr[1])
@@ -138,7 +134,7 @@ to_ellmer_type <- function(x) {
     ))
   }
   if (.is_s7_object(x)) {
-    fs <- .s7_fields(attr(x, "S7_class"))
+    fs <- .s7_fields(.s7_class_of(x))
     return(lapply(
       stats::setNames(nm = .nm(fs)),
       function(f) .json_ready(S7::prop(x, f), fs[[f]])
@@ -160,11 +156,8 @@ to_ellmer_type <- function(x) {
   x
 }
 
-#' The element type of a list type
-#'
-#' @param s A spec, or `NULL`.
-#' @return The element type, or `NULL` when there is not exactly one.
-#' @keywords internal
+#' Get the element type when a list type has one.
+#' @noRd
 #' @examples
 #' rdantic:::.list_elt_type(rdantic:::.spec(list_of(int[1])))
 .list_elt_type <- function(s) {
@@ -175,26 +168,21 @@ to_ellmer_type <- function(x) {
   NULL
 }
 
-#' Parse and validate JSON in one step
+#' Parse JSON and validate it
 #'
-#' JSON arrays come back as R vectors and arrays of objects as data frames,
-#' because the declared types accept those shapes -- there is no separate JSON
-#' mode. Reshaping happens only here and in [from_list()], never when a value
-#' is handed straight to a type.
+#' JSON arrays become R vectors; arrays of objects can be parsed by a frame
+#' type as data frames.
 #'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param txt A JSON string, or anything [jsonlite::fromJSON()] reads.
+#' @param t A type or value accepted by [as_type()].
+#' @param txt JSON text or input accepted by [jsonlite::fromJSON()].
 #' @return The validated value.
 #' @export
 #' @seealso [to_json()], [from_list()], [try_parse()]
 #' @examples
-#' Reading <- struct("Reading", station = chr[1], celsius = num[1], at = datetime[1])
-#' from_json(Reading, '{"station": "KOA", "celsius": 21.5, "at": "2024-05-17T09:30:00"}')
-#'
+#' Reading <- struct("Reading", station = chr[1], celsius = num[1])
+#' from_json(Reading, '{"station": "KOA", "celsius": 21.5}')
 #' from_json(map_of(int[1]), '{"cpu": 4, "memory": 16}')
-#' from_json(frame(id = int, nm = chr), '[{"id": 1, "nm": "a"}]')
-#'
-#' try(from_json(Reading, '{"station": ["a", "b"], "celsius": 21.5, "at": "nope"}'))
+#' try(from_json(Reading, '{"station": ["a", "b"], "celsius": 21.5}'))
 from_json <- function(t, txt) {
   .need_jsonlite()
   .entry(

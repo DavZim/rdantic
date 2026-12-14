@@ -57,7 +57,8 @@
 #' Use named arguments for a fixed set of keys.
 #'
 #' @param ... One element type, or named keys with their types.
-#' @param .extra Whether undeclared keys are ignored or rejected.
+#' @param .extra Whether undeclared keys are ignored (default) or rejected.
+#'   Use `"forbid"` to get an error that names the unknown key.
 #' @return A type.
 #' @export
 #' @seealso [map_of()] for arbitrary keys, [frame()] for data frames,
@@ -79,6 +80,17 @@
 #' limits(list(cpu = 4, mem = 16, gpu = 10000))
 #' strict <- list_of(cpu = int[1], mem = int[1], .extra = "forbid")
 #' try(strict(list(cpu = 4, mem = 16, gpu = 10000)))
+#'
+#' # a typo is dropped, so the real key is reported as missing
+#' try(limits(list(cpu = 4, memm = 16)))
+#' try(strict(list(cpu = 4, memm = 16)))
+#'
+#' # fixed keys versus map_of(): any keys, or exactly the declared ones
+#' more <- list(cpu = 4, mem = 16, gpu = 1)
+#' map_of(int[1])(more)
+#' limits(more)
+#' try(limits(list(cpu = 4)))
+#' map_of(int[1])(list())
 list_of <- function(..., .extra = c("ignore", "forbid")) {
   .extra <- match.arg(.extra)
   args <- list(...)
@@ -131,6 +143,13 @@ list_of <- function(..., .extra = c("ignore", "forbid")) {
 #' @export
 #' @seealso [list_of()] for arrays or fixed keys.
 #' @examples
+#' # map_of() versus list_of(cpu = T, mem = T): any keys, or declared ones
+#' more <- list(cpu = 4, mem = 16, gpu = 1)
+#' map_of(int[1])(more)
+#' list_of(cpu = int[1], mem = int[1])(more)
+#' try(list_of(cpu = int[1], mem = int[1])(list(cpu = 4)))
+#' map_of(int[1])(list())
+#'
 #' # any keys, one value type
 #' budget <- map_of(int[1])
 #' budget(list(cpu = 4, mem = 16))
@@ -251,6 +270,11 @@ map_of <- function(t) .map_of_any(as_type(t))
 #' roster(extra)
 #' strict <- frame(id = int, name = chr, .extra = "forbid")
 #' try(strict(extra))
+#'
+#' # a rule on the whole frame can compare columns
+#' pay <- frame(gross = num, net = num)[all(.$net <= .$gross)]
+#' pay(data.frame(gross = 100, net = 80))
+#' try(pay(data.frame(gross = c(100, 50), net = c(80, 90))))
 frame <- function(..., .extra = c("ignore", "forbid")) {
   .extra <- match.arg(.extra)
   cols <- lapply(list(...), as_type)

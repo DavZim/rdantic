@@ -1,17 +1,8 @@
-#' Where structs register themselves by name
-#'
-#' Only [ref()] reads it, and only once per reference: instances carry their own
-#' spec, so redefining a struct cannot retype values that already exist.
-#'
-#' @keywords internal
-#' @noRd
+# Struct constructors registered for ref().
 .registry <- new.env(parent = emptyenv())
 
-#' A struct's signature, for spotting redefinitions
-#'
-#' @param spec A struct spec.
-#' @return A single string.
-#' @keywords internal
+#' Build a signature string for a struct spec.
+#' @noRd
 #' @examples
 #' rdantic:::.sig(rdantic:::.spec(struct("SigDemo", x = int[1])))
 .sig <- function(spec)
@@ -30,19 +21,44 @@
 
 #' Refer to a struct by name
 #'
-#' Lets a struct refer to itself, or to one that is defined later. The name is
-#' resolved on first use and then cached, so redefining a struct in a live
-#' session cannot silently retype the structs that already refer to it.
+#' Use a name to refer to a struct defined later or to itself. It resolves on
+#' first use, then keeps that definition.
 #'
-#' @param name The struct's name.
+#' @param name The struct name.
 #' @return A type.
 #' @export
-#' @seealso [opt()] for the common `ref(name) | NULL` case.
+#' @seealso [opt()] for the nullable form, `ref(name) | NULL`.
 #' @examples
+#' # a struct that contains itself: the name "Node" is not defined yet
+#' # while the struct is being defined, so ref() looks it up later
 #' Node <- struct("Node", value = int[1], next_ = opt("Node"))
-#' Node(value = 1, next_ = list(value = 2))
 #'
-#' try(parse_as(ref("NeverDefined"), list()))
+#' # nested lists are parsed into nested Nodes
+#' n <- Node(value = 1, next_ = list(value = 2, next_ = list(value = 3)))
+#' class(n$next_)
+#' n$next_$next_$value
+#'
+#' # the check reaches every level, the path shows where it failed
+#' try(Node(value = 1, next_ = list(value = 2, next_ = list(value = "x"))))
+#'
+#' # ref() on its own is a type that points to a struct by name
+#' ref("Node")(list(value = 5))
+#' try(ref("Node")(list(value = "a")))
+#'
+#' # lists of the same struct, e.g. a tree
+#' Tree <- struct("Tree", label = chr[1], kids = list_of(ref("Tree")))
+#' tree <- Tree(
+#'   label = "root",
+#'   kids = list(
+#'     list(label = "a", kids = list()),
+#'     list(label = "b", kids = list())
+#'   )
+#' )
+#' length(tree$kids)
+#' try(Tree(label = "root", kids = list(list(label = 1, kids = list()))))
+#'
+#' # the name must exist when the type is first used
+#' try(parse_as(ref("Unknown"), list()))
 ref <- function(name) {
   cached <- NULL
   new_type(
@@ -64,51 +80,71 @@ ref <- function(name) {
   )
 }
 
-#' Define a record type
+#' Define a struct type
 #'
-#' Returns a constructor with real formals -- so autocomplete works -- which is
-#' itself a type, so structs nest and can be used anywhere a type can. Instances
-#' are plain named lists with a class, which means they copy on modify like
-#' every other R value.
+#' A struct is a type and a constructor. Its instances are named lists, and a
+#' plain list can be parsed into one.
 #'
-#' Where a struct is expected, a plain list is parsed into it. That is what makes
-#' JSON input work with no separate JSON mode.
-#'
-#' @param .name The struct's name, as a single string.
-#' @param ... Named fields, one type each.
-#' @param .description The struct's JSON Schema `"description"`, or `NULL` to
-#'   omit it. Use [desc()]/[`%doc%`] for a field's own description instead.
-#' @param .parents Set by [extend()]; not usually written by hand.
-#' @param .extra `"forbid"` rejects unknown keys when parsing a list into this
-#'   struct; the default `"ignore"` drops them.
-#' @return A constructor of class `typed_struct`, which is also a type.
+#' @param .name A single name for the struct.
+#' @param ... Named fields and their types.
+#' @param .description The JSON Schema description, or `NULL`.
+#' @param .parents Parent names, set by [extend()].
+#' @param .extra `ignore` drops unknown list fields; `forbid` rejects them.
+#' @return A constructor of class `typed_struct`, also usable as a type.
 #' @export
 #' @seealso [extend()], [partial()], [list_of()], [fields()]
 #' @examples
-#' Account <- struct("Account",
-#'   id      = int[1][. > 0],
-#'   email   = chr[1][grepl("@", ., fixed = TRUE)],
-#'   credit  = num[1][. >= 0] %default% 0,
-#'   closed  = date[1] | NULL
+#' # define a struct: the printed form lists the fields and defaults
+#' Account <- struct(
+#'   "Account",
+#'   id = int[1],
+#'   credit = num[1] %default% 0,
+#'   .description = "A customer account."
 #' )
 #' Account
+#' fields(Account)
 #'
-#' a <- Account(id = 1, email = "ada@example.org")
-#' a
+#' # an instance is a classed named list, missing fields use their default
+#' a <- Account(id = 1)
 #' a$credit
+#' a[["id"]]
+#' class(a)
+#' to_list(a)
 #'
-#' # every problem at once, each with its path
-#' try(Account(id = 0, email = "nope"))
+#' # fields are checked on creation
+#' try(Account(id = "bad"))
+#' try(Account(credit = 1))
 #'
-#' # fields are checked on assignment, and instances are values
-#' b <- a
-#' b$credit <- 10
-#' c(a$credit, b$credit)
-#' try(a$balance <- 10)
+#' # and on assignment
+#' a$credit <- 5
+#' try(a$id <- "bad")
 #'
-#' # a plain list is parsed
-#' from_list(Account, list(id = 2, email = "bob@example.org"))
-#' try(from_list(struct("Shut", x = int[1], .extra = "forbid"), list(x = 1, y = 2)))
+#' # a plain list is parsed into a struct, unknown keys are ignored
+#' from_list(Account, list(id = 2, extra = TRUE))
+#'
+#' # .extra = "forbid" rejects them
+#' Strict <- struct("Strict", id = int[1], .extra = "forbid")
+#' try(from_list(Strict, list(id = 2, extra = TRUE)))
+#'
+#' # structs nest, the path shows where a problem is
+#' Pin <- struct("Pin", lat = num[1], lon = num[1])
+#' Trip <- struct("Trip", label = chr[1], stops = list_of(Pin))
+#' Trip(label = "commute", stops = list(list(lat = 52.5, lon = 13.4)))
+#' try(Trip(label = "commute", stops = list(list(lat = "north", lon = 13.4))))
+#'
+#' # errors are conditions of class typed_error, with details in $problems
+#' err <- tryCatch(Pin(lat = "a", lon = 1), typed_error = identity)
+#' class(err)
+#' err$problems[[1]]$path
+#'
+#' # if wrong input is routine, don't catch errors
+#' res <- try_parse(Pin, list(lat = 1, lon = "x"))
+#' res$ok
+#' res$problems[[1]]$path
+#' is_valid(Pin, list(lat = 1, lon = 2))
+#'
+#' # the description and types end up in the JSON Schema
+#' to_json(schema(Account))
 struct <- function(
   .name,
   ...,
@@ -143,11 +179,8 @@ struct <- function(
   ctor
 }
 
-#' Check and coerce a set of declared fields
-#'
-#' @param fields The `...` of a struct-like declaration.
-#' @return The same list, every entry passed through [as_type()].
-#' @keywords internal
+#' Validate field names and convert declared values to types.
+#' @noRd
 #' @examples
 #' names(rdantic:::.struct_fields(list(a = int[1])))
 .struct_fields <- function(fields) {
@@ -159,21 +192,11 @@ struct <- function(
   lapply(fields, as_type)
 }
 
-#' Build a struct constructor without registering it
-#'
-#' The part of [struct()] that makes the type. [s7_struct()] needs it without
-#' the name ever entering `.registry`, because the name there would resolve to
-#' something that builds instances rather than S7 objects.
-#'
-#' @param name The struct's name.
-#' @param fields A named list of types.
-#' @param parents The parent class names.
-#' @param description The schema `"description"`, or `NULL`.
-#' @param extra `"ignore"` or `"forbid"`.
-#' @return A constructor of class `typed_struct`.
-#' @keywords internal
+#' Build a struct constructor without adding it to the registry.
+#' @noRd
 #' @examples
-#' rdantic:::.struct_ctor("Loose", list(a = int[1]), character(), NULL, "ignore")
+#' fields <- list(a = int[1])
+#' rdantic:::.struct_ctor("Loose", fields, character(), NULL, "ignore")
 .struct_ctor <- function(name, fields, parents, description, extra) {
   if (!is.null(description)) description <- .description(description)
   spec <- list(
@@ -213,33 +236,35 @@ struct <- function(
   .make_struct(spec, spec_env)
 }
 
-#' Describe a struct and its fields
+#' Add descriptions to a struct
 #'
-#' Adds JSON Schema descriptions after a struct has been declared. This is
-#' useful when descriptions are long enough that keeping them beside each type
-#' would obscure the structure. The returned struct replaces the registered
-#' definition of the same name, so assign the result back to the original name.
-#'
-#' Multiline descriptions are dedented: blank first and last lines and the
-#' indentation shared by every nonblank line are removed. This makes R raw
-#' strings convenient for long prose.
+#' Descriptions appear in [schema()]. When the struct is handed to an LLM
+#' (for example through [to_ellmer_type()]), the descriptions are the prompt
+#' for each field: they tell the model what to put there.
+#' `describe()` describes all fields of a struct at once; use [desc()] (or
+#' `%doc%`) to describe a single type, e.g. when defining a field.
+#' Assign the returned definition back to the struct name.
 #'
 #' @param x A struct.
-#' @param ... Field descriptions, named for fields in `x`.
-#' @param . The struct description. When omitted, the existing description is
-#'   preserved.
-#' @return A new struct definition carrying the descriptions.
+#' @param ... Named descriptions for fields in `x`.
+#' @param . The struct description, or `NULL` to keep the current one.
+#' @return A new struct definition.
 #' @export
+#' @seealso [desc()] for describing a single type.
 #' @examples
 #' User <- struct("DescribedUser", id = int[1], name = chr[1]) |>
-#'   describe(
-#'     . = r"(
-#'       A user returned by the accounts API.
-#'     )",
-#'     id = "Stable user identifier.",
-#'     name = "Full display name."
-#'   )
-#' schema(User)
+#'   describe(. = "An account user.", id = "Stable identifier.")
+#' schema(User)$description # "An account user."
+#' schema(User)$properties$id$description
+#'
+#' # the same with desc(): one type at a time, while defining the struct
+#' User2 <- struct(
+#'   "DescribedUser2",
+#'   .description = "An account user.",
+#'   id = desc(int[1], "Stable identifier."),
+#'   name = chr[1]
+#' )
+#' schema(User2)$properties$id$description
 describe <- function(x, ..., . = NULL) {
   if (!inherits(x, "typed_struct")) stop("describe() needs a struct")
   spec <- .spec(x)
@@ -261,18 +286,11 @@ describe <- function(x, ..., . = NULL) {
   result
 }
 
-#' Compile a struct spec into a constructor
-#'
-#' The constructor gets one formal per field, so `args()`, autocomplete and
-#' R's own "unused argument" error all work before any validation runs.
-#'
-#' @param spec A struct spec.
-#' @param spec_env `spec`, wrapped in an environment; what instances carry as
-#'   their own `spec` attribute (see [.bind_instance()]).
-#' @return A constructor of class `typed_struct`.
-#' @keywords internal
+#' Build a constructor with one formal per declared field.
+#' @noRd
 #' @examples
-#' args(rdantic:::.make_struct(rdantic:::.spec(struct("MkDemo", a = int[1], b = chr[1]))))
+#' spec <- rdantic:::.spec(struct("MkDemo", a = int[1], b = chr[1]))
+#' args(rdantic:::.make_struct(spec))
 .make_struct <- function(spec, spec_env = list2env(spec, parent = emptyenv())) {
   fields <- spec$fields
   ctor <- function() NULL
@@ -304,17 +322,11 @@ describe <- function(x, ..., . = NULL) {
   ctor
 }
 
-#' Validate arguments and build an instance
-#'
-#' @param spec A struct spec.
-#' @param args The supplied named values.
-#' @param path The path prefix for problem records.
-#' @param spec_env `spec`, wrapped in an environment; defaults to `spec`
-#'   itself so direct calls (e.g. from examples) still work.
-#' @return An instance, or a `typed_problems` object.
-#' @keywords internal
+#' Validate supplied fields and bind a struct instance.
+#' @noRd
 #' @examples
-#' rdantic:::.new_instance(rdantic:::.spec(struct("NewDemo", a = int[1])), list(a = 1), "")
+#' spec <- rdantic:::.spec(struct("NewDemo", a = int[1]))
+#' rdantic:::.new_instance(spec, list(a = 1), "")
 .new_instance <- function(spec, args, path, spec_env = spec) {
   vals <- .check_fields(
     spec$fields,
@@ -327,23 +339,11 @@ describe <- function(x, ..., . = NULL) {
   .bind_instance(spec, vals, spec_env)
 }
 
-#' Wrap validated values as an instance
-#'
-#' Instances are plain lists: copy-on-modify like every other R value, cheap to
-#' build, and `identical()`, `saveRDS()` and `str()` all behave. The `spec`
-#' attribute is an environment, not the spec list itself, so `object.size()`
-#' -- which charges environments a small fixed cost instead of recursing into
-#' them -- does not report each instance as if it owned a private copy of the
-#' whole (shared) struct definition.
-#'
-#' @param spec A struct spec.
-#' @param vals The validated values.
-#' @param spec_env `spec`, wrapped in an environment; defaults to `spec`
-#'   itself so direct calls (e.g. from examples) still work.
-#' @return An object of class `c(name, parents, "typed_instance")`.
-#' @keywords internal
+#' Attach the struct identity to validated field values.
+#' @noRd
 #' @examples
-#' rdantic:::.bind_instance(rdantic:::.spec(struct("BindDemo", a = int[1])), list(a = 1L))
+#' spec <- rdantic:::.spec(struct("BindDemo", a = int[1]))
+#' rdantic:::.bind_instance(spec, list(a = 1L))
 .bind_instance <- function(spec, vals, spec_env = spec)
   structure(
     vals[names(spec$fields)],
@@ -351,31 +351,24 @@ describe <- function(x, ..., . = NULL) {
     spec = spec_env
   )
 
-#' Field names of a struct or an instance
+#' Get struct field names
 #'
-#' @param x A struct, an instance, an S7 class or object, or anything
-#'   [as_type()] accepts.
-#' @return A character vector, in declaration order.
+#' @param x A struct, instance, S7 class or object, or a value accepted by
+#'   [as_type()].
+#' @return Field names in declaration order.
 #' @export
 #' @examples
-#' Pt <- struct("Pt", x = num[1], y = num[1])
-#' fields(Pt)
-#' fields(Pt(x = 1, y = 2))
+#' Point <- struct("Point", x = num[1], y = num[1])
+#' fields(Point)
 fields <- function(x) {
   if (inherits(x, "typed_instance")) return(.nm(attr(x, "spec")$fields))
-  if (.is_s7_object(x)) x <- attr(x, "S7_class")
+  if (.is_s7_object(x)) x <- .s7_class_of(x)
   if (.is_s7_class(x)) return(.nm(.s7_fields(x)))
   .nm(.spec(as_type(x))$fields)
 }
 
-#' Names of a possibly empty list
-#'
-#' `names(list())` is `NULL`, which would make a fieldless struct report no
-#' field names rather than none, and serialise as a JSON array.
-#'
-#' @param x A list.
-#' @return A character vector, empty rather than `NULL`.
-#' @keywords internal
+#' Return list names, using character() for an empty list.
+#' @noRd
 #' @examples
 #' rdantic:::.nm(list())
 .nm <- function(x) {
@@ -383,12 +376,8 @@ fields <- function(x) {
   if (is.null(n)) character() else n
 }
 
-#' Read a field, without partial matching
-#'
-#' @param x An instance.
-#' @param i A field name, or a position.
-#' @return The field's value.
-#' @keywords internal
+#' Read a field by exact name or position.
+#' @noRd
 #' @examples
 #' rdantic:::.get_field(struct("GetDemo", a = int[1])(a = 1), "a")
 .get_field <- function(x, i) {
@@ -408,15 +397,15 @@ fields <- function(x) {
   .subset2(x, i)
 }
 
-#' Read a field of an instance
+#' Read a field from an instance
 #'
-#' Matching is exact: `x$nam` is an error rather than a quiet hit on `name`,
-#' which is what a plain list would do.
+#' Field names match exactly.
+#' For example, `x$nam` errors if the field is `name`.
 #'
 #' @param x An instance.
-#' @param name,i A field name, or a position.
+#' @param name,i A field name or position.
 #' @param ... Ignored.
-#' @return The field's value.
+#' @return The field value.
 #' @rdname instance-get
 #' @export
 #' @examples
@@ -431,13 +420,8 @@ fields <- function(x) {
 #' @export
 `[[.typed_instance` <- function(x, i, ...) .get_field(x, i)
 
-#' Validate and set a field
-#'
-#' @param x An instance.
-#' @param name A field name.
-#' @param value The new value.
-#' @return A new instance.
-#' @keywords internal
+#' Validate a replacement field and return a new instance.
+#' @noRd
 #' @examples
 #' rdantic:::.set_field(struct("SetDemo", a = int[1])(a = 1), "a", 2)
 .set_field <- function(x, name, value) {
@@ -462,25 +446,23 @@ fields <- function(x) {
   y
 }
 
-#' Set a field of an instance
+#' Set a field on an instance
 #'
-#' The field's type runs on the way in, so an instance cannot become invalid
-#' after it is built, and a field that was never declared cannot be invented by
-#' a typo. Assignment returns a new value; instances are not references.
+#' The new value is checked against the field type. Assignment returns a new
+#' instance; it does not modify aliases of the original.
 #'
 #' @param x An instance.
 #' @param name,i A field name.
-#' @param value The new value.
+#' @param value The replacement value.
 #' @return A new instance.
 #' @rdname instance-set
 #' @export
 #' @examples
-#' Job <- struct("Job", state = one_of("queued", "done"), tries = int[1])
-#' j <- Job(state = "queued", tries = 0)
+#' Job <- struct("Job", state = one_of("queued", "done"))
+#' j <- Job(state = "queued")
 #' j$state <- "done"
 #' j$state
-#' try(j$state <- "exploded")
-#' try(j$stat <- "done")
+#' try(j$state <- "unknown")
 `$<-.typed_instance` <- function(x, name, value) .set_field(x, name, value)
 
 #' @rdname instance-set
@@ -489,11 +471,6 @@ fields <- function(x) {
 
 #' @rdname instance-set
 #' @export
-#' @examples
-#' k <- Job(state = "queued", tries = 0)
-#' k["tries"] <- 1
-#' k$tries
-#' try(k["state"] <- "exploded")
 `[<-.typed_instance` <- function(x, i, value) {
   candidate <- unclass(x)
   if (missing(i)) candidate[] <- value else candidate[i] <- value
@@ -505,30 +482,24 @@ fields <- function(x) {
   x
 }
 
-#' Parse a plain list into a struct
+#' Parse a list into a struct
 #'
-#' The list-shaped counterpart of the constructor: unknown keys are ignored
-#' unless the struct was declared with `.extra = "forbid"`, and nested lists are
-#' parsed into nested structs.
+#' Nested lists are parsed as nested structs. Unknown fields are ignored unless
+#' the struct uses `.extra = "forbid"`.
 #'
-#' @param struct A struct, or anything [as_type()] accepts.
+#' @param struct A struct or value accepted by [as_type()].
 #' @param x A named list.
-#' @return An instance.
+#' @return A struct instance.
 #' @export
 #' @seealso [from_json()], [try_parse()]
 #' @examples
-#' Msg <- struct("Msg", topic = chr[1], size = int[1])
-#' from_list(Msg, list(topic = "orders", size = 12))
-#' from_list(Msg, list(topic = "orders", size = 12, extra = "ignored"))
-#' try(from_list(Msg, list(topic = "orders")))
+#' Message <- struct("Message", topic = chr[1], size = int[1])
+#' from_list(Message, list(topic = "orders", size = 12))
+#' try(from_list(Message, list(topic = "orders")))
 from_list <- function(struct, x) .entry(parse_as(struct, x), parsing = TRUE)
 
-#' The fields a type can be subclassed or weakened through
-#'
-#' @param t A type.
-#' @param what The calling function, for the error message.
-#' @return A named list of types.
-#' @keywords internal
+#' Get fields from a struct or S7 type.
+#' @noRd
 #' @examples
 #' names(rdantic:::.members_of(struct("FieldsDemo", a = int[1]), "extend()"))
 .members_of <- function(t, what) {
@@ -539,29 +510,21 @@ from_list <- function(struct, x) .entry(parse_as(struct, x), parsing = TRUE)
   f
 }
 
-#' Subclass a struct
+#' Extend a struct
 #'
-#' The child gets the parent's fields plus its own, inherits the parent's class
-#' -- so it is accepted wherever the parent is -- and may retype a parent field
-#' by repeating its name.
+#' The child inherits the parent's fields and class. Repeat a field name to
+#' replace its type.
 #'
-#' @param .parent The struct to extend, or an S7 class.
-#' @param ... The subclass's name as the single unnamed string, then extra or
-#'   replacement fields.
+#' @param .parent A struct or S7 class.
+#' @param ... The child name, then any added or replacement fields.
 #' @return A constructor of class `typed_struct`.
 #' @export
 #' @seealso [struct()], [partial()]
 #' @examples
-#' Animal <- struct("Animal", name = chr[1], legs = int[1] %default% 4L)
+#' Animal <- struct("Animal", name = chr[1], legs = int[1])
 #' Bird <- extend(Animal, "Bird", can_fly = lgl[1])
-#'
 #' tweety <- Bird(name = "Tweety", legs = 2, can_fly = TRUE)
-#' tweety
-#' inherits(tweety, "Animal")
-#' is_valid(Animal, tweety)
-#'
-#' # a child may retype a parent field
-#' fields(extend(Animal, "Centipede", legs = int[1][. > 50]))
+#' inherits(tweety, "Animal") # TRUE
 extend <- function(.parent, ...) {
   ps <- .spec(as_type(.parent))
   fields <- .members_of(as_type(.parent), "extend()")
@@ -581,25 +544,21 @@ extend <- function(.parent, ...) {
   )
 }
 
-#' Make every field of a struct optional
+#' Make a partial struct
 #'
-#' For PATCH-shaped input, where only the supplied keys mean anything. Defaults
-#' are dropped as well as requirements, so "not supplied" stays distinguishable
-#' from "set to the default".
+#' All fields become optional and defaults are removed. A missing field stays
+#' `NULL` rather than taking the original default.
 #'
-#' @param .parent The struct to weaken, or an S7 class.
-#' @param .name The new struct's name.
+#' @param .parent A struct or S7 class.
+#' @param .name The new struct name.
 #' @return A constructor of class `typed_struct`.
 #' @export
 #' @seealso [struct()], [extend()]
 #' @examples
-#' Post <- struct("Post", title = chr[1], body = chr[1], draft = lgl[1] %default% TRUE)
+#' Post <- struct("Post", title = chr[1], draft = lgl[1] %default% TRUE)
 #' PostPatch <- partial(Post)
-#' PostPatch
-#'
 #' patch <- PostPatch(title = "New title")
-#' patch$title
-#' patch$draft          # NULL, not the default
+#' patch$draft # NULL, not TRUE
 partial <- function(
   .parent,
   .name = paste0("Partial", .spec(as_type(.parent))$name)
@@ -624,10 +583,19 @@ partial <- function(
 #' print(struct("PrintDemo", id = int[1], tag = chr[1] %default% "none"))
 print.typed_struct <- function(x, ...) {
   s <- .spec(x)
-  w <- if (length(s$fields)) max(nchar(names(s$fields))) else 0L
-  cat("<struct> ", s$name, "\n", sep = "")
-  for (n in names(s$fields)) {
-    f <- .spec(s$fields[[n]])
+  .print_fields(paste0("<struct> ", s$name), s$fields)
+  invisible(x)
+}
+
+#' Print a header and one line per field.
+#' @noRd
+#' @examples
+#' rdantic:::.print_fields("<demo>", list(a = int[1], b = chr %default% "x"))
+.print_fields <- function(header, fields) {
+  w <- if (length(fields)) max(nchar(names(fields))) else 0L
+  cat(header, "\n", sep = "")
+  for (n in names(fields)) {
+    f <- .spec(fields[[n]])
     cat(
       "  ",
       formatC(n, width = w, flag = "-"),
@@ -638,14 +606,10 @@ print.typed_struct <- function(x, ...) {
       sep = ""
     )
   }
-  invisible(x)
 }
 
-#' One-line summary of a field's value
-#'
-#' @param v Any value.
-#' @return A single string, truncated if long.
-#' @keywords internal
+#' Format a value for instance printing.
+#' @noRd
 #' @examples
 #' rdantic:::.fmt(1:3)
 #' rdantic:::.fmt(data.frame(a = 1:2))

@@ -1,28 +1,36 @@
 #' Create a type
 #'
-#' A type is a closure that validates a value and an attached `spec` describing
-#' it. Calling the type validates and returns the value; everything else in
-#' rdantic is built by composing types.
+#' A type validates values when called and stores its schema and other metadata.
 #'
-#' @param name The type's name, used in error messages and in `print()`.
-#' @param validate `function(x, path)` returning the (possibly coerced) value,
-#'   or the result of [.bad()]/[.fail()].
-#' @param schema `function()` returning the JSON Schema fragment for the type.
-#' @param ... Extra entries stored in the spec, such as `scalar`, `empty`,
-#'   `default`, `elt` or `members`.
+#' @param name Type name used in messages.
+#' @param validate `function(x, path)` returning a value or a
+#'   [problem()] result.
+#' @param schema `function()` returning a JSON Schema fragment.
+#' @param ... Extra entries stored in the type spec.
 #' @return An object of class `type`.
 #' @export
 #' @examples
-#' even <- new_type(
-#'   "even",
-#'   validate = function(x, path) {
-#'     if (is.numeric(x) && all(x %% 2 == 0)) x else rdantic:::.bad(path, "even", type_of(x))
-#'   },
-#'   schema = function() list(type = "integer", multipleOf = 2)
-#' )
+#' # validate returns the value, or a problem() to reject it
+#' even <- new_type("even", function(x, path) {
+#'   if (!is.numeric(x)) return(problem(path, "even", type_of(x)))
+#'   if (any(x %% 2 != 0)) return(problem(path, "even", type_of(x), "odd"))
+#'   x
+#' })
 #' even(c(2, 4))
 #' try(even(3))
-#' schema(even)
+#' try(even("a"))
+#'
+#' # the type works in structs, where path points to the field
+#' Slot <- struct("Slot", n = even)
+#' try(Slot(n = 3))
+#'
+#' # schema is optional, but shows up in schema()
+#' even2 <- new_type(
+#'   "even",
+#'   function(x, path) x,
+#'   schema = function() list(type = "integer", multipleOf = 2)
+#' )
+#' schema(even2)
 new_type <- function(name, validate, schema = function() list(), ...) {
   spec <- c(list(name = name, validate = validate, schema = schema), list(...))
   self <- function(x) {
@@ -35,21 +43,14 @@ new_type <- function(name, validate, schema = function() list(), ...) {
   self
 }
 
-#' Get a type's spec
-#'
-#' @param t A type.
-#' @return The spec list: `name`, `validate`, `schema`, plus any extras.
-#' @keywords internal
+#' Return the metadata stored on a type.
+#' @noRd
 #' @examples
 #' names(rdantic:::.spec(int))
 .spec <- function(t) attr(t, "spec")
 
-#' Rebuild a type from a modified spec
-#'
-#' @param spec A spec list, usually one that came out of [.spec()] with an
-#'   entry added or removed.
-#' @return A type (or a struct constructor, if the spec has fields).
-#' @keywords internal
+#' Rebuild a type from its metadata.
+#' @noRd
 #' @examples
 #' s <- rdantic:::.spec(int)
 #' s$name <- "whole_number"
@@ -57,11 +58,9 @@ new_type <- function(name, validate, schema = function() list(), ...) {
 .rebuild <- function(spec)
   if (!is.null(spec$fields)) .make_struct(spec) else do.call(new_type, spec)
 
-#' Interpret a value as a type
+#' Convert a value to a type
 #'
-#' Types are values, so most of the API accepts either a type, `NULL` (meaning
-#' the null type), a string (meaning a struct looked up by name) or an S7
-#' class (see [s7_type()]).
+#' Accepts an existing type, `NULL`, a struct name, or an S7 class.
 #'
 #' @param x A type, `NULL`, a struct name, or an S7 class.
 #' @return A type.
@@ -86,9 +85,22 @@ as_type <- function(x) {
 #' @export
 #' @examples
 #' print(int[1])
-#' print(one_of("a", "b") %default% "a")
+#' print(int[1][. > 0] %default% 1L)
+#'
+#' # S7 types list their properties
+#' if (requireNamespace("S7", quietly = TRUE)) {
+#'   Point <- S7::new_class(
+#'     "Point",
+#'     properties = list(x = S7::class_double, y = S7::class_double)
+#'   )
+#'   print(s7_type(Point))
+#' }
 print.type <- function(x, ...) {
   s <- .spec(x)
+  if (!is.null(s$s7_fields)) {
+    .print_fields(paste0("<s7> ", s$name), s$s7_fields)
+    return(invisible(x))
+  }
   cat(
     "<type> ",
     s$name,
@@ -99,18 +111,17 @@ print.type <- function(x, ...) {
   invisible(x)
 }
 
-#' Validate a value against a type
+#' Validate a value
 #'
-#' The same thing as calling the type, but usable when the type arrives in a
-#' variable. Coercion happens only where nothing can be lost.
+#' Validates `x` against `t`.
+#' Returns the validated value or throws an error.
 #'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param x The value to validate.
+#' @param t A type or value accepted by [as_type()].
+#' @param x Value to validate.
 #' @return The validated value, possibly coerced.
 #' @export
 #' @examples
-#' parse_as(int, c(1, 2, 3))
-#' parse_as(list_of(int[1]), list(1, 2))
+#' parse_as(int, c(1, 2))
 #' try(parse_as(int[1], "3"))
 parse_as <- function(t, x) {
   t <- as_type(t)
@@ -121,19 +132,15 @@ parse_as <- function(t, x) {
 
 #' Validate without throwing
 #'
-#' For input that is expected to be wrong sometimes -- a web form, an upload,
-#' a config file -- where you want to collect the problems rather than abort.
-#'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param x The value to validate.
-#' @return A list with `ok`, `value` and `problems` (a list of
-#'   `{path, expected, got, hint}` records).
+#' @param t A type or value accepted by [as_type()].
+#' @param x Value to validate.
+#' @return A list with `ok`, `value`, and `problems`.
 #' @export
 #' @examples
 #' try_parse(int[1], 1)
-#' r <- try_parse(int[1], "x")
-#' r$ok
-#' r$problems[[1]]$hint
+#' result <- try_parse(int[1], "x")
+#' result$ok
+#' result$problems[[1]]$hint # Why validation failed
 try_parse <- function(t, x) {
   tryCatch(
     {
@@ -147,56 +154,83 @@ try_parse <- function(t, x) {
   )
 }
 
-#' Does a value satisfy a type?
+#' Test whether a value satisfies a type
 #'
-#' @param t A type, or anything [as_type()] accepts.
-#' @param x The value to test.
+#' @param t A type or value accepted by [as_type()].
+#' @param x Value to test.
 #' @return `TRUE` or `FALSE`.
 #' @export
 #' @examples
 #' is_valid(int[1], 3)
 #' is_valid(int[1], 3.5)
-#' is_valid(chr, letters)
 is_valid <- function(t, x) isTRUE(try_parse(t, x)$ok)
 
-#' JSON Schema for a type
+#' Get a type's JSON Schema
 #'
-#' @param t A type, or anything [as_type()] accepts.
-#' @return A list matching the JSON Schema shape; pass it to [to_json()].
+#' @param t A type or value accepted by [as_type()].
+#' @return A JSON Schema fragment as a list.
 #' @export
 #' @examples
 #' schema(int[1])
-#' schema(one_of("a", "b"))
-#' schema(list_of(cpu = int[1]))
 schema <- function(t) .spec(as_type(t))$schema()
 
 #' Build a type from a predicate
 #'
-#' The escape hatch for anything the built-in types do not cover, without
-#' touching rdantic's internal problem format.
+#' Use this for validation rules not covered by the built-in types.
 #'
-#' @param name The type's name, shown in errors.
-#' @param test `function(x)` returning `TRUE` when `x` is acceptable.
-#' @param coerce Optional `function(x)` returning a converted value, tried only
-#'   when `test` fails and `rdantic.strict` is off.
-#' @param json The JSON Schema type name.
-#' @param scalar Whether a length-1 value should serialise as a JSON scalar
-#'   rather than a one-element array.
+#' @param name Type name shown in errors.
+#' @param test `function(x)` returning `TRUE` for accepted values.
+#' @param coerce Optional conversion tried when validation fails.
+#' @param json JSON Schema type name.
+#' @param scalar Whether length-one values serialize as JSON scalars.
 #' @return A type.
 #' @export
 #' @examples
-#' hex <- type_from("hex", function(x) is.character(x) && all(grepl("^#[0-9a-f]{6}$", x)))
+#' # test: a function that returns TRUE for accepted values
+#' is_hex <- function(x) is.character(x) && grepl("^#[0-9a-f]{6}$", x)
+#' hex <- type_from("hex", is_hex)
 #' hex("#00ff99")
 #' try(hex("green"))
 #'
-#' port <- type_from(
-#'   "port",
-#'   function(x) is.integer(x) && length(x) == 1 && x > 0 && x < 65536,
-#'   coerce = function(x) as.integer(x),
-#'   json = "integer",
+#' # name is what shows up in error messages and printed types
+#' positive <- type_from("positive", function(x) is.numeric(x) && all(x > 0))
+#' positive
+#' positive(c(1, 2))
+#' try(positive(-1))
+#'
+#' # coerce: tried when the test fails, the result must pass the test
+#' percent <- type_from(
+#'   "percent",
+#'   function(x) is.double(x) && all(x >= 0 & x <= 100),
+#'   coerce = as.double
+#' )
+#' percent(50L)
+#' percent("50")
+#' try(percent(150L))
+#'
+#' # coerce is skipped in strict mode
+#' options(rdantic.strict = TRUE)
+#' try(percent(50L))
+#' options(rdantic.strict = FALSE)
+#'
+#' # json: the JSON Schema type
+#' schema(percent)$type
+#' percent_json <- type_from(
+#'   "percent",
+#'   function(x) is.double(x) && all(x >= 0 & x <= 100),
+#'   json = "number"
+#' )
+#' schema(percent_json)$type
+#'
+#' # scalar: length-one values are written as JSON scalars, not arrays
+#' code <- type_from(
+#'   "code",
+#'   function(x) is.character(x) && length(x) == 1 && nchar(x) == 3,
 #'   scalar = TRUE
 #' )
-#' port(8080)
+#' codes <- type_from("codes", is.character)
+#' Item <- struct("Item", code = code, codes = codes)
+#' to_json(Item(code = "abc", codes = "abc"), pretty = FALSE)
 type_from <- function(
   name,
   test,

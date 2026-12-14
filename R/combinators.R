@@ -79,7 +79,7 @@
       if (.is_bad(r)) return(.relabel(r, path, name))
       hit <- eval(expr, list(. = r), env)
       if (!is.logical(hit) || !isTRUE(all(hit)))
-        return(.bad(path, name, .got(x), .refine_hint(hit, r)))
+        return(.bad(path, name, .got(if (.is_record(r)) r else x), .refine_hint(hit, r, expr, env)))
       r
     },
     schema = function()
@@ -89,12 +89,45 @@
   )
 }
 
+#' Is this a struct instance or an S7 object?
+#' @noRd
+#' @examples
+#' rdantic:::.is_record(1)
+.is_record <- function(x) {
+  is.data.frame(x) || inherits(x, "typed_instance") || .is_s7_object(x)
+}
+
+#' For a rule `all(cond)` on a data frame, name the rows where `cond` fails.
+#' @noRd
+#' @examples
+#' rdantic:::.failing_rows(data.frame(a = 1:3), quote(all(.$a < 3)), environment())
+.failing_rows <- function(value, expr, env) {
+  if (!is.data.frame(value)) return(NULL)
+  if (!is.call(expr) || !identical(expr[[1]], quote(all)) || length(expr) != 2)
+    return(NULL)
+  cond <- tryCatch(eval(expr[[2]], list(. = value), env), error = function(e) NULL)
+  if (!is.logical(cond) || length(cond) != nrow(value)) return(NULL)
+  bad <- which(!cond | is.na(cond))
+  if (!length(bad)) return(NULL)
+  sprintf(
+    "`%s` fails at row%s %s",
+    deparse1(expr[[2]]),
+    if (length(bad) == 1) "" else "s",
+    paste(c(as.character(utils::head(bad, 5)), if (length(bad) > 5) "..."), collapse = ", ")
+  )
+}
+
 #' Find which values failed a predicate.
 #' @noRd
 #' @examples
 #' rdantic:::.refine_hint(c(TRUE, FALSE, FALSE), c(1, -2, -3))
-.refine_hint <- function(hit, value) {
+.refine_hint <- function(hit, value, expr = NULL, env = parent.frame()) {
   if (!is.logical(hit)) return("the predicate did not return TRUE/FALSE")
+  if (.is_record(value) && length(hit) == 1 && !is.null(expr)) {
+    rows <- .failing_rows(value, expr, env)
+    if (!is.null(rows)) return(rows)
+    return(sprintf("`%s` is %s", deparse1(expr), format(hit)))
+  }
   if (length(hit) != length(value) || length(value) < 2) return(NULL)
   bad <- which(!hit | is.na(hit))
   sprintf(
@@ -340,11 +373,16 @@ one_of <- function(...) {
 #'
 #' Sets the type's `description` field in [schema()]. Apply it after other type
 #' wrappers.
+#' `desc()` (or `%doc%`) describes a single type, e.g. one field of a struct.
+#' To describe the fields of an existing struct all at once, use [describe()].
+#' When a struct is handed to an LLM, e.g. with [to_ellmer_type()], the
+#' descriptions tell the model what to put in each field.
 #'
 #' @param t A type or value accepted by [as_type()].
 #' @param description One string.
 #' @return A type carrying the description.
 #' @export
+#' @seealso [describe()] to describe several fields of a struct at once.
 #' @examples
 #' # operator form
 #' age <- int[1][. > 0] %doc% "Age in years."

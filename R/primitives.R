@@ -1,27 +1,12 @@
-#' Is a value an unclassed atomic vector?
-#'
-#' A primitive never accepts a classed atomic: a `Date` is not a `num` and a
-#' factor is not an `int`, even though both are exactly that underneath.
-#'
-#' @param x Any R value.
-#' @return `TRUE` when `x` carries no class attribute.
-#' @keywords internal
+#' Primitive types reject classed atomic values.
+#' @noRd
 #' @examples
 #' rdantic:::.plain(1:3)
 #' rdantic:::.plain(Sys.Date())
 .plain <- function(x) is.null(oldClass(x))
 
-#' Build a primitive vector type
-#'
-#' @param name The type name (`"int"`, `"num"`, ...).
-#' @param test `function(x)` recognising the R type.
-#' @param coerce Optional `function(x)` returning a lossless conversion, or
-#'   `NULL` when none is possible.
-#' @param json The JSON Schema type name.
-#' @param empty The zero-length vector of this type, used when a JSON `[]`
-#'   arrives.
-#' @return A type.
-#' @keywords internal
+#' Build a primitive vector type.
+#' @noRd
 #' @examples
 #' raw_t <- rdantic:::.atomic("raw", is.raw, NULL, "string", raw())
 #' raw_t(as.raw(1:3))
@@ -64,12 +49,8 @@
     empty = empty
   )
 
-#' Explain why a value could not be coerced
-#'
-#' @param name The primitive type's name.
-#' @param x The value that failed.
-#' @return A one-line hint, or `NULL`.
-#' @keywords internal
+#' Explain why a primitive value could not be coerced.
+#' @noRd
 #' @examples
 #' rdantic:::.coerce_hint("int", 1.5)
 #' rdantic:::.coerce_hint("int", 1e10)
@@ -90,32 +71,56 @@
 
 #' Primitive vector types
 #'
-#' The four atomic vector types, plus `anything` and the null type. Each is an
-#' ordinary value: call it to validate, subset it with `[` to fix a length or
-#' add a constraint, combine it with `|`.
-#'
-#' Coercion is lossless only. A whole double becomes an integer and an integer
-#' becomes a double; `1.5` never becomes `1L`, `"1"` never becomes `1`, and a
-#' classed atomic such as a `Date` is never quietly unclassed. Set
-#' `options(rdantic.strict = TRUE)` to switch coercion off entirely.
+#' Validate atomic vectors. Coercion is limited to lossless conversions; set
+#' `options(rdantic.strict = TRUE)` to disable it.
 #'
 #' @format Objects of class `type`.
-#' @param x The value to validate.
+#' @param x Value to validate.
 #' @name primitives
 #' @seealso [date], [fct()], [type_from()]
 #' @examples
-#' int(c(1, 2, 3))   # whole doubles become integers
-#' num(2L)           # integers become doubles
-#' chr(factor("a"))  # factors become characters
-#' lgl(c(TRUE, NA))
-#' anything(list(1, "a"))
+#' # whole doubles become integers, nothing gets rounded
+#' int(c(1, 2))
+#' try(int(1.5))
 #'
-#' try(int(1.5))     # lossy
-#' try(int("3"))     # strings are never parsed
-#' try(int(1e10))    # outside integer range
+#' # integers become doubles
+#' num(2L)
 #'
-#' int[1]            # exactly one integer
-#' num[. > 0]        # positive doubles
+#' # strings are never parsed
+#' try(int("3"))
+#' try(num("1.5"))
+#'
+#' # no implicit conversion between types
+#' chr("a")
+#' try(chr(1))
+#' lgl(TRUE)
+#' try(lgl(1))
+#'
+#' # without [ ] any length is accepted, including zero
+#' int(integer(0))
+#'
+#' # [n] fixes the length
+#' int[2](c(1, 2))
+#' try(int[2](1))
+#'
+#' # [rule] checks the values, `.` is the value
+#' num[. > 0](c(1, 2))
+#' try(num[. > 0](c(1, -2)))
+#'
+#' # & combines conditions inside a rule, chained [ ] work too
+#' num[. > 0 & . < 10](5)
+#' try(num[. > 0 & . < 10](12))
+#' try(num[. > 0 & . < 10](-1))
+#' num[. > 0][. < 10](5)
+#' try(num[. > 0][. < 10](12))
+#' int[2][. > 0 & . < 10](c(1, 2))
+#' try(int[2][. > 0 & . < 10](c(1, 20)))
+#'
+#' # | allows alternatives, | NULL makes a value optional
+#' (int[1] | chr[1])("seven")
+#' try((int[1] | chr[1])(TRUE))
+#' (int[1] | NULL)(NULL)
+#' try((int[1] | NULL)("a"))
 NULL
 
 #' @rdname primitives
