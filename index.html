@@ -471,7 +471,23 @@
 <span><span class="fu">hex</span><span class="op">(</span><span class="st">"green"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Error:</span></span>
 <span><span class="co">#&gt; ! 1 validation problem in hex</span></span>
-<span><span class="co">#&gt;   &lt;value&gt;  expected hex, got chr[1] "green"</span></span></code></pre></div>
+<span><span class="co">#&gt;   &lt;value&gt;  expected hex, got chr[1] "green"</span></span>
+<span></span>
+<span><span class="co"># a typed function works as the predicate too, and checks its own input</span></span>
+<span><span class="va">hex</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/type_from.html">type_from</a></span><span class="op">(</span></span>
+<span>  <span class="st">"hex"</span>,</span>
+<span>  <span class="fu"><a href="reference/fn.html">fn</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">chr</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="op">~</span> <span class="va">lgl</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, <span class="op">{</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^#[0-9a-f]{6}$"</span>, <span class="va">x</span><span class="op">)</span> <span class="op">}</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu">hex</span><span class="op">(</span><span class="st">"#00ff99"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "#00ff99"</span></span>
+<span><span class="fu">hex</span><span class="op">(</span><span class="st">"green"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Error:</span></span>
+<span><span class="co">#&gt; ! 1 validation problem in hex</span></span>
+<span><span class="co">#&gt;   &lt;value&gt;  expected hex, got chr[1] "green"</span></span>
+<span><span class="fu">hex</span><span class="op">(</span><span class="fl">42</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Error:</span></span>
+<span><span class="co">#&gt; ! 1 validation problem in test()</span></span>
+<span><span class="co">#&gt;   x  expected chr[1], got num[1] 42</span></span></code></pre></div>
 <p>More in <a href="https://davzim.github.io/rdantic/articles/types-in-depth.html"><code>vignette("types-in-depth")</code></a>: conversion rules, lengths, rules, unions, defaults and strict mode.</p>
 </div>
 </div>
@@ -739,39 +755,42 @@
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ellmer.tidyverse.org" class="external-link">ellmer</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">Person</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/struct.html">struct</a></span><span class="op">(</span><span class="st">"Person"</span>,</span>
-<span>  .description <span class="op">=</span> <span class="st">"Note this becomes part of the prompt so you can explain what you need!"</span>,</span>
-<span>  name <span class="op">=</span> <span class="va">chr</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>          <span class="op"><a href="reference/desc.html">%doc%</a></span> <span class="st">"Full name"</span>,</span>
-<span>  age  <span class="op">=</span> <span class="va">int</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">[</span><span class="va">.</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">]</span>   <span class="op"><a href="reference/desc.html">%doc%</a></span> <span class="st">"Age in years"</span></span>
+<span><span class="va">AgeName</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/struct.html">struct</a></span><span class="op">(</span></span>
+<span>  .name <span class="op">=</span> <span class="st">"AgeName"</span>,</span>
+<span>  .description <span class="op">=</span> <span class="st">"A person's age and name"</span>,</span>
+<span>  age  <span class="op">=</span> <span class="va">int</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">[</span><span class="va">.</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">]</span> <span class="op">|</span> <span class="cn">NULL</span>,</span>
+<span>  name <span class="op">=</span> <span class="op">(</span><span class="va">chr</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">|</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op"><a href="reference/desc.html">%doc%</a></span> <span class="st">"First name, written in FuNnY cApTiOn"</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># any ellmer chat object works</span></span>
 <span><span class="va">chat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://ellmer.tidyverse.org/reference/chat_openai.html" class="external-link">chat_openai</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>
-<span><span class="co"># the model is told the shape of Person and answers in that shape</span></span>
+<span><span class="co"># the model is told the shape of AgeName and answers in that shape</span></span>
 <span><span class="va">answer</span> <span class="op">&lt;-</span> <span class="va">chat</span><span class="op">$</span><span class="fu">chat_structured</span><span class="op">(</span></span>
-<span>  <span class="st">"Bob is 30 years old"</span>,</span>
-<span>  type <span class="op">=</span> <span class="fu"><a href="reference/to_ellmer_type.html">to_ellmer_type</a></span><span class="op">(</span><span class="va">Person</span><span class="op">)</span></span>
+<span>  <span class="st">"My name is Bob and I'm 30 years old"</span>,</span>
+<span>  type <span class="op">=</span> <span class="fu"><a href="reference/to_ellmer_type.html">to_ellmer_type</a></span><span class="op">(</span><span class="va">AgeName</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="va">answer</span></span>
-<span><span class="co">#&gt; $name</span></span>
-<span><span class="co">#&gt; [1] "Bob"</span></span>
-<span><span class="co">#&gt;</span></span>
 <span><span class="co">#&gt; $age</span></span>
 <span><span class="co">#&gt; [1] 30</span></span>
+<span><span class="co">#&gt;</span></span>
+<span><span class="co">#&gt; $name</span></span>
+<span><span class="co">#&gt; [1] "bOb"</span></span>
 <span></span>
 <span><span class="co"># the same struct validates the answer</span></span>
-<span><span class="fu"><a href="reference/from_list.html">from_list</a></span><span class="op">(</span><span class="va">Person</span>, <span class="va">answer</span><span class="op">)</span></span>
-<span><span class="co">#&gt; &lt;Person&gt;</span></span>
-<span><span class="co">#&gt;   name : "Bob"</span></span>
+<span><span class="fu"><a href="reference/from_list.html">from_list</a></span><span class="op">(</span><span class="va">AgeName</span>, <span class="va">answer</span><span class="op">)</span></span>
+<span><span class="co">#&gt; &lt;AgeName&gt;</span></span>
 <span><span class="co">#&gt;   age  : 30L</span></span>
+<span><span class="co">#&gt;   name : "bOb"</span></span>
 <span></span>
-<span><span class="co"># or in one go:</span></span>
-<span></span>
+<span><span class="co"># the model only sees the type, rdantic enforces the rule (age &gt; 0)</span></span>
 <span><span class="va">answer</span> <span class="op">&lt;-</span> <span class="va">chat</span><span class="op">$</span><span class="fu">chat_structured</span><span class="op">(</span></span>
-<span>  <span class="st">"Bob is 30 years old"</span>,</span>
-<span>  type <span class="op">=</span> <span class="fu"><a href="reference/to_ellmer_type.html">to_ellmer_type</a></span><span class="op">(</span><span class="va">Person</span><span class="op">)</span></span>
-<span><span class="op">)</span> <span class="op">|&gt;</span> <span class="fu"><a href="reference/from_list.html">from_list</a></span><span class="op">(</span>struct <span class="op">=</span> <span class="va">Person</span><span class="op">)</span></span></code></pre></div>
+<span>  <span class="st">"My name is Alice and I'm -5 years old"</span>,</span>
+<span>  type <span class="op">=</span> <span class="fu"><a href="reference/to_ellmer_type.html">to_ellmer_type</a></span><span class="op">(</span><span class="va">AgeName</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/from_list.html">from_list</a></span><span class="op">(</span><span class="va">AgeName</span>, <span class="va">answer</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Error: 1 validation problem in AgeName</span></span>
+<span><span class="co">#&gt;   $age  expected int[1][. &gt; 0] | NULL, got int[1] -5L</span></span></code></pre></div>
 <p>More in <a href="https://davzim.github.io/rdantic/articles/ellmer.html"><code>vignette("ellmer")</code></a>.</p>
 </div>
 <div class="section level2">
@@ -868,12 +887,12 @@
 <tr>
 <td>optional</td>
 <td>
-<code>T \\| NULL</code>, <code>opt(T)</code>
+<code>T \| NULL</code>, <code>opt(T)</code>
 </td>
 </tr>
 <tr>
 <td>either</td>
-<td><code>A \\| B</code></td>
+<td><code>A \| B</code></td>
 </tr>
 <tr>
 <td>enum</td>

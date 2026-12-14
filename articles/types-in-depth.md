@@ -28,7 +28,7 @@ All types at a glance:
 |----|----|----|
 | `int`, `num`, `chr`, `lgl` | atomic vectors of any length | Primitives |
 | `T[n]`, `T[rule]` | `T` with a fixed length or a rule | Length, Rules |
-| `A \| B`, `opt(T)` | either type, or `T` or `NULL` | Unions |
+| `A | B`, `opt(T)` | either type, or `T` or `NULL` | Unions |
 | `T %default% x` | `T`, with a default for missing values | Unions |
 | `one_of("a", "b")` | exactly these values | Enums |
 | `no_na(T)` | `T` without `NA` | Enums and missing values |
