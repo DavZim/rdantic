@@ -3,6 +3,7 @@
 ^demo\.R$
 ^Readme\.qmd$
 ^README\.Rmd$
+^cran-comments\.md$
 ^Readme\.md$
 ^Readme\.html$
 ^rdantic\.Rproj$
@@ -11,3 +12,4 @@
 ^docs$
 ^pkgdown$
 ^\.github$
+^CRAN-SUBMISSION$
