@@ -109,3 +109,12 @@ test_that("a failing rule on a struct names the struct and says why", {
     fixed = TRUE
   )
 })
+
+test_that("chained rules give one description", {
+  s <- schema(int[1][. > 0][. < 130])
+  expect_equal(s$description, "satisfies . > 0 and . < 130")
+  expect_equal(sum(names(s) == "description"), 1)
+  kept <- schema(desc(int[1], "Age")[. > 0])
+  expect_equal(kept$description, "Age")
+  expect_equal(sum(names(kept) == "description"), 1)
+})

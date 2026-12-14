@@ -18,55 +18,52 @@ knitr::opts_chunk$set(
 library(rdantic)
 ```
 
-R has three quiet failure modes this vignette's types guard against: a `Date` is a
-number wearing a class, a factor is an integer wearing labels, and a plain string is
-neither until something parses it. rdantic gives each of these its own type instead of
-letting them silently interoperate with plain numbers and strings.
+In R a `Date` is a number with a class, and a factor is an integer with labels.
+rdantic keeps them apart from plain numbers and strings.
 
 ## Dates and datetimes
 
-`date` accepts `Date` vectors, `datetime` accepts `POSIXct` vectors. Unlike plain numbers,
-ISO-8601 text *is* parsed -- it is the one unambiguous serialization of an instant -- but
-never silently to `NA`: text that does not parse is an error, not a missing value.
+`date` accepts `Date` and `datetime` accepts `POSIXct`.
+ISO-8601 text is parsed, because it is unambiguous.
+Text that does not parse is an error, never `NA`:
 
 ```{r, error = TRUE}
-date("2024-05-17")                        # ISO-8601 is unambiguous, so it is parsed
-date(as.Date("2024-05-17"))
+date("2024-05-17")
 datetime("2024-05-17T09:30:00")
 
-date("17/05/2024")                        # wrong layout, not a silent NA
-date(19860)                               # a number is not a date
-num(Sys.Date())                           # ... and a date is never silently a number
+date("17/05/2024")
+date(19860)
+num(Sys.Date())
 ```
 
-Like any other type, a date can carry a length or be used inside a union or a container:
+For other input formats or more complex temporal values, define a custom type with `type_from()` or `new_type()`.
+See [Types in depth](types-in-depth.html) and [Extending rdantic](extending-rdantic.html).
+
+Like any type, they take a length and can be nested in structs, unions and containers:
 
 ```{r}
-date[1]                                   # exactly one date
+date[1]
 parse_as(date, c("2024-01-01", "2024-06-30"))
 ```
 
-## Restricted factors
+## Factors
 
-`fct(a, b, ...)` accepts a factor with exactly those levels, and promotes character input
-whose values are all among them. Use `one_of()` (`vignette("types-in-depth")`) when a
-plain string should come out; use `fct()` when a factor with a fixed, ordered level set
-should.
+`fct(...)` accepts a factor with exactly these levels, and turns character input into one when all values are valid levels:
 
 ```{r, error = TRUE}
 size <- fct("low", "mid", "high")
-size("mid")                               # character, promoted to a factor
+size("mid")
 levels(size(c("high", "low")))
-size("enormous")                          # not one of the declared levels
-
-fct()(factor("anything"))                 # fct() with no levels: any factor, no coercion
+size("enormous")
 ```
+
+`fct()` without levels accepts any factor and converts nothing.
+
+Use `one_of()` if you want a plain string back, and `fct()` if you want a factor.
 
 ## Missing values
 
-`NA` sails through most R operators without complaint. `no_na(T)` wraps any type to
-additionally reject it -- see `vignette("types-in-depth")` for `no_na()` alongside the
-other combinators.
+`no_na()` works with any type:
 
 ```{r, error = TRUE}
 no_na(date)(as.Date(c("2024-01-01", NA)))

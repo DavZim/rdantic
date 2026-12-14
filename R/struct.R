@@ -1,5 +1,20 @@
-# Struct constructors registered for ref().
+# Fallback for ref() and parent lookup: struct constructors by name.
 .registry <- new.env(parent = emptyenv())
+# Names that were resolved through the registry, so redefining them can go stale.
+.resolved <- new.env(parent = emptyenv())
+
+#' Find a struct by name: first from `env`, then in the registry.
+#' @noRd
+#' @examples
+#' FindDemo <- struct("FindDemo", x = int[1])
+#' rdantic:::.find_struct("FindDemo", environment())
+.find_struct <- function(name, env) {
+  v <- get0(name, envir = env, mode = "function")
+  if (inherits(v, "typed_struct") && identical(.spec(v)$name, name)) return(v)
+  v <- get0(name, envir = .registry, inherits = FALSE)
+  if (!is.null(v)) assign(name, TRUE, envir = .resolved)
+  v
+}
 
 #' Build a signature string for a struct spec.
 #' @noRd
@@ -24,7 +39,15 @@
 #' Use a name to refer to a struct defined later or to itself. It resolves on
 #' first use, then keeps that definition.
 #'
+#' The name is looked up like a variable, starting where `ref()` was written,
+#' so the struct must be assigned to a variable of the same name:
+#' `Node <- struct("Node", ...)`.
+#' If no such variable is found, structs defined elsewhere in the session are
+#' searched by name.
+#'
 #' @param name The struct name.
+#' @param env Where to look for the variable. The default is the calling
+#'   environment.
 #' @return A type.
 #' @export
 #' @seealso [opt()] for the nullable form, `ref(name) | NULL`.
@@ -43,6 +66,12 @@
 #'
 #' # ref() on its own is a type that points to a struct by name
 #' ref("Node")(list(value = 5))
+#'
+#' # the lookup is local: this Node is not the one above
+#' local({
+#'   Node <- struct("Node", label = chr[1], nxt = opt("Node"))
+#'   Node(label = "a", nxt = list(label = "b"))$nxt$label
+#' })
 #' try(ref("Node")(list(value = "a")))
 #'
 #' # lists of the same struct, e.g. a tree
@@ -59,16 +88,18 @@
 #'
 #' # the name must exist when the type is first used
 #' try(parse_as(ref("Unknown"), list()))
-ref <- function(name) {
+ref <- function(name, env = parent.frame()) {
+  force(env) # parent.frame() must be evaluated now, not at first validation
   cached <- NULL
   new_type(
     name,
     validate = function(x, path) {
       if (is.null(cached)) {
-        m <- get0(name, envir = .registry, inherits = FALSE)
+        m <- .find_struct(name, env)
         if (is.null(m))
           .abort_msg(sprintf(
-            'unknown struct `%s`: define it with struct("%s", ...) before validating',
+            'unknown struct `%s`: assign it to a variable named `%s` with struct("%s", ...) before validating',
+            name,
             name,
             name
           ))
@@ -84,6 +115,11 @@ ref <- function(name) {
 #'
 #' A struct is a type and a constructor. Its instances are named lists, and a
 #' plain list can be parsed into one.
+#'
+#' Redefining a struct with different fields warns only if an earlier [ref()]
+#' had to find it by name in the session-wide lookup.
+#' Values and refs made earlier keep the old definition.
+#' Plain use of structs, nesting, [extend()] and S7 conversion never warns.
 #'
 #' @param .name A single name for the struct.
 #' @param ... Named fields and their types.
@@ -156,26 +192,44 @@ struct <- function(
   # collide with them (e.g. a field called `name`, `parents` or `extra`).
   if (!is.character(.name) || length(.name) != 1)
     stop('struct() needs exactly one unnamed name: struct("User", ...)')
-  ctor <- .struct_ctor(
+  .define_struct(
     .name,
-    .struct_fields(list(...)),
+    .struct_fields(list(...), parent.frame()),
     .parents,
     .description,
     match.arg(.extra)
   )
+}
+
+#' Build a struct constructor and add it to the registry.
+#' @noRd
+#' @examples
+#' rdantic:::.define_struct("DefDemo", list(a = int[1]), character(), NULL, "ignore")
+.define_struct <- function(
+  name,
+  fields,
+  parents,
+  description,
+  extra,
+  parent_ctors = list()
+) {
+  ctor <- .struct_ctor(name, fields, parents, description, extra, parent_ctors)
   # scoped, so the previous constructor is not captured by this struct's closures
   local({
-    prev <- get0(.name, envir = .registry, inherits = FALSE)
-    if (!is.null(prev) && !identical(.sig(.spec(prev)), .sig(.spec(ctor))))
-      warning(
-        sprintf(
-          "struct `%s` redefined; values and refs made earlier keep the previous definition",
-          .name
-        ),
-        call. = FALSE
-      )
+    prev <- get0(name, envir = .registry, inherits = FALSE)
+    if (!is.null(prev) && !identical(.sig(.spec(prev)), .sig(.spec(ctor)))) {
+      if (exists(name, envir = .resolved, inherits = FALSE))
+        warning(
+          sprintf(
+            "struct `%s` redefined; refs resolved earlier keep the previous definition",
+            name
+          ),
+          call. = FALSE
+        )
+      rm(list = intersect(name, ls(.resolved, all.names = TRUE)), envir = .resolved)
+    }
   })
-  assign(.name, ctor, envir = .registry)
+  assign(name, ctor, envir = .registry)
   ctor
 }
 
@@ -183,13 +237,13 @@ struct <- function(
 #' @noRd
 #' @examples
 #' names(rdantic:::.struct_fields(list(a = int[1])))
-.struct_fields <- function(fields) {
+.struct_fields <- function(fields, env = parent.frame()) {
   nms <- names(fields)
   if (is.null(nms)) nms <- rep("", length(fields))
   if (length(fields) && any(!nzchar(nms)))
     stop("all struct fields must be named")
   .reject_reserved(nms, c(".args", ".spec_", ".spec_env_"), "field")
-  lapply(fields, as_type)
+  lapply(fields, as_type, env = env)
 }
 
 #' Build a struct constructor without adding it to the registry.
@@ -197,12 +251,20 @@ struct <- function(
 #' @examples
 #' fields <- list(a = int[1])
 #' rdantic:::.struct_ctor("Loose", fields, character(), NULL, "ignore")
-.struct_ctor <- function(name, fields, parents, description, extra) {
+.struct_ctor <- function(
+  name,
+  fields,
+  parents,
+  description,
+  extra,
+  parent_ctors = list()
+) {
   if (!is.null(description)) description <- .description(description)
   spec <- list(
     name = name,
     fields = fields,
     parents = parents,
+    parent_ctors = parent_ctors,
     description = description,
     extra = extra
   )
@@ -281,7 +343,14 @@ describe <- function(x, ..., . = NULL) {
   fields <- spec$fields
   for (name in nms) fields[[name]] <- desc(fields[[name]], descriptions[[name]])
   description <- if (is.null(.)) spec$description else .description(.)
-  result <- .struct_ctor(spec$name, fields, spec$parents, description, spec$extra)
+  result <- .struct_ctor(
+    spec$name,
+    fields,
+    spec$parents,
+    description,
+    spec$extra,
+    spec$parent_ctors
+  )
   if (inherits(x, "typed_struct")) assign(spec$name, result, envir = .registry)
   result
 }
@@ -534,13 +603,13 @@ extend <- function(.parent, ...) {
   name <- args[[which(nms == "")[1]]]
   added <- lapply(args[nms != ""], as_type)
   fields[names(added)] <- added # a child may retype a parent's field
-  do.call(
-    struct,
-    c(
-      list(name),
-      fields,
-      list(.parents = c(ps$name, ps$parents), .extra = ps$extra)
-    )
+  .define_struct(
+    name,
+    fields,
+    c(ps$name, ps$parents),
+    NULL,
+    ps$extra,
+    list(as_type(.parent))
   )
 }
 
@@ -583,29 +652,55 @@ partial <- function(
 #' print(struct("PrintDemo", id = int[1], tag = chr[1] %default% "none"))
 print.typed_struct <- function(x, ...) {
   s <- .spec(x)
-  .print_fields(paste0("<struct> ", s$name), s$fields)
+  .print_fields(paste0("<struct> ", s$name), s$fields, s$description)
   invisible(x)
 }
 
-#' Print a header and one line per field.
+#' Print a header and one line per field, with descriptions if there are any.
 #' @noRd
 #' @examples
 #' rdantic:::.print_fields("<demo>", list(a = int[1], b = chr %default% "x"))
-.print_fields <- function(header, fields) {
+#' rdantic:::.print_fields(
+#'   "<demo>",
+#'   list(a = desc(int[1], "An id"), b = chr %default% "x"),
+#'   "A demo"
+#' )
+.print_fields <- function(header, fields, description = NULL) {
   w <- if (length(fields)) max(nchar(names(fields))) else 0L
-  cat(header, "\n", sep = "")
+  cat(header, if (!is.null(description)) paste0(" -- ", .one_line(description)), "\n", sep = "")
   for (n in names(fields)) {
     f <- .spec(fields[[n]])
+    d <- .field_description(f)
     cat(
       "  ",
       formatC(n, width = w, flag = "-"),
       " : ",
       f$name,
       if (isTRUE(f$has_default)) paste0(" = ", deparse1(f$default)),
+      if (!is.null(d)) paste0("  -- ", .one_line(d)),
       "\n",
       sep = ""
     )
   }
+}
+
+#' The description set with `desc()`, ignoring the automatic rule text.
+#' @noRd
+#' @examples
+#' rdantic:::.field_description(rdantic:::.spec(desc(int[1], "An id")))
+#' rdantic:::.field_description(rdantic:::.spec(int[1][. > 0]))
+.field_description <- function(spec) {
+  d <- tryCatch(spec$schema()$description, error = function(e) NULL)
+  if (is.null(d) || startsWith(d, "satisfies ")) NULL else d
+}
+
+#' Collapse a description to one line of at most 70 characters.
+#' @noRd
+#' @examples
+#' rdantic:::.one_line("a\nb")
+.one_line <- function(x) {
+  x <- gsub("\\s+", " ", x)
+  if (nchar(x) > 70) paste0(substr(x, 1, 67), "...") else x
 }
 
 #' Format a value for instance printing.
@@ -632,23 +727,93 @@ print.typed_struct <- function(x, ...) {
 #'
 #' @param x An instance.
 #' @param ... Ignored.
+#' @param max_level Maximum nesting depth to expand. The root is level 1, so
+#'   `1` summarizes nested values; the default, `Inf`, expands all levels.
 #' @return `x`, invisibly.
 #' @export
 #' @examples
 #' Box <- struct("Box", label = chr[1], items = list_of(chr[1]))
 #' print(Box(label = "tools", items = list("hammer", "nail")))
-print.typed_instance <- function(x, ...) {
+print.typed_instance <- function(x, ..., max_level = Inf) {
+  if (
+    !is.numeric(max_level) ||
+    length(max_level) != 1L ||
+    is.na(max_level) ||
+    max_level < 1 ||
+    (!is.infinite(max_level) && max_level != floor(max_level))
+  )
+    stop("`max_level` must be a positive integer or Inf", call. = FALSE)
+  lines <- .format_instance(x, max_level = max_level)
+  cat(lines, sep = "\n")
+  cat("\n")
+  invisible(x)
+}
+
+#' Format an instance and recursively contained lists for printing.
+#' @noRd
+.format_instance <- function(x, indent = 0L, level = 1L, max_level = Inf) {
   f <- fields(x)
   w <- if (length(f)) max(nchar(f)) else 0L
-  cat("<", class(x)[1], ">\n", sep = "")
-  for (n in f)
-    cat(
-      "  ",
+  pad <- strrep(" ", indent)
+  lines <- paste0(pad, "<", class(x)[1], ">")
+  for (n in f) {
+    value <- .subset2(x, n)
+    prefix <- paste0(
+      strrep(" ", indent + 2L),
       formatC(n, width = w, flag = "-"),
-      " : ",
-      .fmt(.subset2(x, n)),
-      "\n",
-      sep = ""
+      " : "
     )
-  invisible(x)
+    if (
+      inherits(value, "typed_instance") ||
+      (is.list(value) && !is.data.frame(value) && !.is_s7_object(value))
+    ) {
+      value_lines <- .format_value(value, indent + 4L, level + 1L, max_level)
+      lines <- c(
+        lines,
+        paste0(prefix, substring(value_lines[1], indent + 5L)),
+        value_lines[-1]
+      )
+    } else {
+      lines <- c(lines, paste0(prefix, .fmt(value)))
+    }
+  }
+  lines
+}
+
+#' Format a nested value for instance printing.
+#' @noRd
+.format_value <- function(value, indent, level, max_level) {
+  pad <- strrep(" ", indent)
+  is_list <- is.list(value) && !is.data.frame(value) && !.is_s7_object(value)
+  is_instance <- inherits(value, "typed_instance")
+  if ((is_instance || is_list) && level > max_level)
+    return(paste0(pad, .fmt(value)))
+  if (is_instance)
+    return(.format_instance(value, indent, level, max_level))
+  if (.is_s7_object(value)) return(paste0(pad, .fmt(value)))
+  if (is_list) {
+    lines <- paste0(pad, "<list of ", length(value), ">")
+    nms <- names(value)
+    for (i in seq_along(value)) {
+      label <- if (!is.null(nms) && !is.na(nms[i]) && nzchar(nms[i]))
+        nms[i] else paste0("[[", i, "]]")
+      item <- value[[i]]
+      prefix <- paste0(strrep(" ", indent + 2L), label, " : ")
+      if (
+        inherits(item, "typed_instance") ||
+        (is.list(item) && !is.data.frame(item) && !.is_s7_object(item))
+      ) {
+        item_lines <- .format_value(item, indent + 4L, level + 1L, max_level)
+        lines <- c(
+          lines,
+          paste0(prefix, substring(item_lines[1], indent + 5L)),
+          item_lines[-1]
+        )
+      } else {
+        lines <- c(lines, paste0(prefix, .fmt(item)))
+      }
+    }
+    return(lines)
+  }
+  paste0(pad, .fmt(value))
 }

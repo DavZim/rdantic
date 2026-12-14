@@ -422,7 +422,8 @@ as_s7_class <- function(x, .name = NULL) {
   if (!is.null(hit)) return(hit)
 
   pctor <- if (length(s$parents))
-    get0(s$parents[1], envir = .registry, inherits = FALSE)
+    if (length(s$parent_ctors)) s$parent_ctors[[1]] else
+      .find_struct(s$parents[1], emptyenv())
   split <- .s7_split(
     name,
     s$fields,

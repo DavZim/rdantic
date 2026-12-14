@@ -239,3 +239,11 @@ test_that("printing an s7_type lists the property types", {
   )
   expect_output(print(s7_type(Pt)), "<s7> Pt\n  x : num\n  n : chr", fixed = TRUE)
 })
+
+test_that("extend() keeps its parent without the registry", {
+  skip_if_no_s7()
+  Base <- struct("TSParent", id = int[1])
+  Sub <- extend(Base, "TSChild", tier = chr[1])
+  rm(list = c("TSParent", "TSChild"), envir = rdantic:::.registry)
+  expect_s3_class(as_s7_class(Sub), "S7_class")
+})

@@ -4,18 +4,22 @@
 <!-- badges: start -->
 
 [![R-CMD-check](https://github.com/DavZim/rdantic/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/DavZim/rdantic/actions/workflows/R-CMD-check.yaml)
+[![CRAN
+status](https://www.r-pkg.org/badges/version/rdantic)](https://cran.r-project.org/package=rdantic)
 <!-- badges: end -->
 
 Declare what your data looks like once, and check it where it enters
-your code. Inspired by [pydantic](https://docs.pydantic.dev/), written
-in base R.
-
-> Proof of concept, feedback welcome. Concept by humans, implemented by
-> AI.
+your code. Inspired by
+[pydantic](https://pydantic.dev/docs/validation/latest/get-started/)
+validation, written in base R.
 
 ``` r
+# DEV version
 # install.packages("pak")
-pak::pak("DavZim/rdantic")
+# pak::pak("DavZim/rdantic")
+
+# CRAN version
+install.packages("rdantic")
 ```
 
 ## Why
@@ -392,6 +396,9 @@ Trip(label = "commute", stops = list(list(lat = 52.5, lon = 13.4)))
 #> <Trip>
 #>   label : "commute"
 #>   stops : <list of 1>
+#>       [[1]] : <Pin>
+#>           lat : 52.5
+#>           lon : 13.4
 
 Trip(label = "commute", stops = list(list(lat = "north", lon = 13.4)))
 #> Error:
@@ -640,11 +647,11 @@ Account <- new_class("Account",
 
 a <- Account(id = 1L)
 Account(id = 0L)
-#> Error:
+#> Error in `Account()`:
 #> ! <Account> object is invalid:
 #> - @id must be a single positive integer
 Account(id = "a")
-#> Error:
+#> Error in `Account()`:
 #> ! <Account> object properties are invalid:
 #> - @id must be <integer>, not <character>
 a@id <- 0L

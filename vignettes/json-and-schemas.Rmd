@@ -15,19 +15,11 @@ knitr::opts_chunk$set(
 ```
 
 ```{r setup}
-library(rdantic)   # jsonlite must also be installed for the JSON helpers
+library(rdantic)   # the JSON helpers also need jsonlite (in Suggests only)
 ```
 
-A struct declared once is also a JSON contract: `schema()` builds a JSON Schema fragment
-from the same declaration that `to_json()` and `from_json()` use to serialize and
-validate, so the two can never drift apart. This is especially useful for talking to a
-structured-output API: send the schema as the response format, then run whatever comes
-back through `from_json()` before trusting it.
-
-## Serializing
-
-`to_json()` is type-aware: a field declared `[1]` becomes a JSON scalar, any other vector
--- even one with a single element -- becomes a JSON array.
+One declaration gives you a JSON writer, a JSON parser and a JSON Schema, so they can't disagree.
+This vignette uses the following struct:
 
 ```{r}
 User <- struct("User",
@@ -36,80 +28,127 @@ User <- struct("User",
   role = one_of("admin", "user") %default% "user",
   tags = chr %default% character()
 )
-
-grace <- User(id = 3, name = "Grace", tags = "cobol")
-to_json(grace)
 ```
 
-## Parsing and validating
+## Write JSON
 
-`from_json()` parses and validates in one step. A JSON array of scalars comes back as an
-R vector, and an array of objects becomes a data frame, because the declared types accept
-those shapes -- there is no separate "JSON mode".
+`to_json()` writes a field declared `[1]` as a scalar and any other vector as an array, even with one element:
+
+```{r}
+to_json(User(id = 3, name = "Grace", tags = "cobol"))
+```
+
+## Read JSON
+
+`from_json()` parses and validates in one step.
+Arrays of scalars become vectors, and arrays of objects become data frames, if the type asks for that.
 
 ```{r, error = TRUE}
 from_json(User, '{"id": 1, "name": "Ada"}')
-from_json(User, '{"id": -1, "name": "Ada"}')   # validated against the same declaration
+from_json(User, '{"id": -1, "name": "Ada"}')
+
+# Arrays of scalars become vectors
 from_json(User, '{"id": 1.5, "name": ["a", "b"]}')
+
 ```
 
-Round-tripping a struct through JSON returns an equivalent instance:
+An array of objects becomes a data frame when the type is a `frame()`:
+
+```{r, error = TRUE}
+scores <- frame(name = chr, points = int)
+
+df <- from_json(scores, '[{"name": "Ada", "points": 10}, {"name": "Bob", "points": 7}]')
+df
+str(df)
+
+# a column with a bad value is reported by name
+from_json(scores, '[{"name": "Ada", "points": 10}, {"name": "Bob", "points": "many"}]')
+
+# a missing key is an error, an empty array is an empty data frame
+from_json(scores, '[{"name": "Ada"}]')
+from_json(scores, "[]")
+```
+
+`to_json()` writes a data frame back as an array of row objects:
 
 ```{r}
-grace2 <- from_json(User, to_json(grace))
-identical(grace$name, grace2$name)
+to_json(df, pretty = FALSE)
 ```
 
-## Schemas
+Writing and reading again gives back the same value:
 
-`schema()` builds a JSON Schema list; pass it to `to_json()` to serialize it for sending
-to an API.
+```{r}
+grace <- User(id = 3, name = "Grace", tags = "cobol")
+identical(from_json(User, to_json(grace)), grace)
+```
+
+## JSON Schema
+
+`schema()` returns the JSON Schema as a list.
+`to_json()` turns it into JSON text:
 
 ```{r}
 to_json(schema(User))
 ```
 
-What `schema()` declares always matches what `to_json()` actually writes. A `frame()`
-column's schema describes one row's scalar cell, not the whole column's vector shape, and
-`map_of()`'s schema is a JSON object, matching the object it serializes to (see
-`vignette("containers")` for both):
+The schema describes what `to_json()` writes.
+For example `map_of()` is an object, and `frame()` is an array of row objects:
 
 ```{r}
 Cell <- struct("Cell", rows = frame(id = int), tags = map_of(chr[1]))
-c(schema(Cell)$properties$rows$items$properties$id$type,
-  schema(Cell)$properties$tags$type)
-to_json(Cell(rows = data.frame(id = 1L), tags = list(a = "x")), pretty = FALSE)
+to_json(Cell(rows = data.frame(id = 1:2), tags = list(a = "x")), pretty = FALSE)
 ```
 
-## Documenting a schema
+## Descriptions
 
-A description belongs in the schema itself, not beside it in a comment that can drift out
-of sync -- this is what a structured-output model actually reads. There are two places to
-attach one: `desc()` (or its infix spelling `%doc%`) documents a single field's type, and
-`struct(.description = )` documents the record as a whole.
+Descriptions go into the schema, which is what a model reads.
+`%doc%` (or `desc()`) describes a field, and `.description` describes the struct:
 
 ```{r}
 Contact <- struct("Contact",
-  .description = "A single contact record.",
-  name  = chr[1] %doc% "Full name of the person.",
-  email = opt(chr[1]) %doc% "Email address, or null if unknown."
+  .description = "A single contact.",
+  name  = chr[1] %doc% "Full name.",
+  email = opt(chr[1]) %doc% "Email address, or null if unknown.",
+  age = int[1][. > 0][. < 130]
 )
 
 to_json(schema(Contact))
 ```
 
-`desc()`/`%doc%` wraps a type, so -- like `%default%` -- it must be the outermost part of
-a chain, applied after `[n]`, `[expr]`, `opt()`/`|` and `%default%`:
+`%doc%` must come last in a chain, after `[ ]`, `|` and `%default%`:
 
 ```{r}
-age <- int[1][. > 0] %doc% "Age in years, must be positive."
-schema(age)
+# note that `%doc%` overrides the automatically generated description from the
+# type constraints (eg 'satisfies . > 0' is overridden by the `%doc%` text)
+age <- int[1][. > 0] %doc% "Age in years."
+schema(age)$description
 ```
 
-## An end-to-end example
+For long texts, declare the struct first and add descriptions with `describe()`.
+The `.` argument is for the struct, other arguments are field names.
+Blank edge lines and shared indentation are removed, so raw strings can follow your code's indentation:
 
-Putting it together: declare the shape once, hand the schema to a model, and validate
-whatever it returns.
+```{r}
+Profile <- struct(
+  "Profile",
+  id = int[1],
+  role = one_of("admin", "user")
+) |>
+  describe(
+    . = "A user profile.",
+    id = r"(
+      Stable id of the user.
+      Never reused after deletion.
+    )",
+    role = "Permission level."
+  )
+
+schema(Profile)$properties$id$description
+```
+
+## Structured output from a model
+
+Send the schema as the response format, then check the reply:
 
 ```{r, error = TRUE}
 Extraction <- struct("Extraction",
@@ -117,9 +156,11 @@ Extraction <- struct("Extraction",
   age  = int[1][. > 0],
   tags = list_of(chr[1])
 )
-
-to_json(schema(Extraction))   # send this as the response format
+# send this to the model, if you use ellmer, use `to_ellmer_type(Extraction)`
+to_json(schema(Extraction))
 
 reply <- '{"name": "Ada", "age": -1, "tags": ["r", "stats"]}'
-from_json(Extraction, reply)  # a reply that ignores the schema is still caught
+from_json(Extraction, reply)  # catches a reply that ignores the schema
 ```
+
+With ellmer, see `vignette("ellmer")`.

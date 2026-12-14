@@ -2,6 +2,12 @@
 
 * Rewrote the README, vignettes and function documentation to be shorter and example-driven.
 * Printing a type made with `s7_type()` lists the property types, like a struct.
+* Printing a struct shows the struct description and the field descriptions set with `desc()` or `describe()`.
+* A failing whole-frame rule such as `frame(...)[all(.$net <= .$gross)]` names the failing rows.
+* Chained rules such as `int[1][. > 0][. < 130]` give one schema description (`satisfies . > 0 and . < 130`) instead of a duplicate `description` key.
+* `ref()` looks a struct up like a variable, starting where `ref()` was written, so structs with the same name in different packages or functions no longer collide. The struct must be assigned to a variable of the same name, otherwise `ref()` falls back to the session-wide lookup by name.
+* `extend()` keeps its parent struct, so `as_s7_class()` no longer looks it up by name.
+* The redefinition warning is now rare: it only appears if an earlier `ref()` had to resolve it through the session-wide lookup.
 * `problem()` reports a validation problem from a custom `new_type()` validator, so examples no longer need `rdantic:::.bad()`.
 * `fn_body()` returns the expression you wrote as the body of a typed function. `body()` returns the code that does the checking.
 

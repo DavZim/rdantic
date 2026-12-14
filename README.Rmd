@@ -14,17 +14,19 @@ knitr::opts_chunk$set(
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/DavZim/rdantic/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/DavZim/rdantic/actions/workflows/R-CMD-check.yaml)
+[![CRAN status](https://www.r-pkg.org/badges/version/rdantic)](https://cran.r-project.org/package=rdantic)
 <!-- badges: end -->
 
 Declare what your data looks like once, and check it where it enters your code.
-Inspired by [pydantic](https://docs.pydantic.dev/), written in base R.
-
-> Proof of concept, feedback welcome.
-> Concept by humans, implemented by AI.
+Inspired by [pydantic](https://pydantic.dev/docs/validation/latest/get-started/) validation, written in base R.
 
 ```r
+# DEV version
 # install.packages("pak")
-pak::pak("DavZim/rdantic")
+# pak::pak("DavZim/rdantic")
+
+# CRAN version
+install.packages("rdantic")
 ```
 
 ## Why

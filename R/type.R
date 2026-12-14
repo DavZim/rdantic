@@ -69,11 +69,12 @@ new_type <- function(name, validate, schema = function() list(), ...) {
 #' as_type(int)
 #' as_type(NULL)
 #' as_type("User")
-as_type <- function(x) {
+as_type <- function(x, env = parent.frame()) {
+  force(env)
   if (inherits(x, "type")) return(x)
   if (is.null(x)) return(null_t)
   if (.is_s7_class(x) || inherits(x, "S7_union")) return(.s7_prop_type(x))
-  if (is.character(x) && length(x) == 1) return(ref(x))
+  if (is.character(x) && length(x) == 1) return(ref(x, env))
   stop("not a type: ", deparse1(substitute(x)))
 }
 

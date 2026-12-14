@@ -99,11 +99,11 @@ list_of <- function(..., .extra = c("ignore", "forbid")) {
   if (is.null(nms) || !any(nzchar(nms))) {
     if (length(args) != 1)
       stop("list_of(T) takes one element type; name them to fix the key set")
-    return(.list_of_any(as_type(args[[1]])))
+    return(.list_of_any(as_type(args[[1]], parent.frame())))
   }
   if (!all(nzchar(nms)))
     stop("list_of() takes one element type or named keys, not both")
-  .list_of_keys(lapply(args, as_type), .extra)
+  .list_of_keys(lapply(args, as_type, env = parent.frame()), .extra)
 }
 
 #' Build an array type from an element type.
@@ -175,7 +175,7 @@ list_of <- function(..., .extra = c("ignore", "forbid")) {
 #' nested <- map_of(map_of(int[1]))
 #' nested(list(a = list(x = 1), b = list(y = 2)))
 #' try(nested(list(a = list(x = "no"))))
-map_of <- function(t) .map_of_any(as_type(t))
+map_of <- function(t) .map_of_any(as_type(t, parent.frame()))
 
 #' Build a map type from a value type.
 #' @noRd

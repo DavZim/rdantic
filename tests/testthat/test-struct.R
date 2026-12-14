@@ -145,9 +145,42 @@ test_that("an unresolvable reference is a typed error", {
   expect_error(parse_as(ref("TNeverDefined"), list()), class = "typed_error")
 })
 
-test_that("redefining a struct warns", {
+test_that("redefining a struct is silent unless a ref was resolved through the registry", {
   struct("TDrift", a = int[1])
-  expect_warning(struct("TDrift", a = chr[1]), "redefined")
+  expect_no_warning(struct("TDrift", a = chr[1]))
+
+  # `ref()` is created here but resolved from a different environment
+  r <- ref("TDriftRef", env = new.env())
+  struct("TDriftRef", a = int[1])
+  r(list(a = 1))
+  expect_warning(struct("TDriftRef", a = chr[1]), "redefined")
+})
+
+test_that("ref() resolves from the calling environment, without the registry", {
+  f <- function() {
+    TLocalLeaf <- struct("TLocalLeaf", v = int[1], nxt = opt("TLocalLeaf"))
+    rm(list = "TLocalLeaf", envir = rdantic:::.registry)
+    TLocalLeaf(v = 1, nxt = list(v = 2))
+  }
+  expect_identical(f()$nxt$v, 2L)
+})
+
+test_that("two environments can define the same struct name differently", {
+  mk <- function(type) {
+    TTwinNode <- struct("TTwinNode", v = type, nxt = opt("TTwinNode"))
+    rm(list = "TTwinNode", envir = rdantic:::.registry)
+    TTwinNode
+  }
+  A_int <- mk(int[1])
+  A_chr <- mk(chr[1])
+  expect_identical(A_int(v = 1, nxt = list(v = 2))$nxt$v, 2L)
+  expect_identical(A_chr(v = "a", nxt = list(v = "b"))$nxt$v, "b")
+  expect_error(A_int(v = 1, nxt = list(v = "b")), class = "typed_error")
+})
+
+test_that("a ref falls back to the registry when the variable name differs", {
+  Tree <- struct("TOtherName", v = int[1], nxt = opt("TOtherName"))
+  expect_identical(Tree(v = 1, nxt = list(v = 2))$nxt$v, 2L)
 })
 
 test_that("struct rejects field names that collide with its own internals", {
@@ -159,6 +192,47 @@ test_that("struct rejects field names that collide with its own internals", {
 test_that("printing shows the fields", {
   expect_output(print(mk_user()), "<struct> TUser", fixed = TRUE)
   expect_output(print(mk_user()(id = 1, name = "Ada")), "<TUser>", fixed = TRUE)
+})
+
+test_that("printing expands nested structs and lists", {
+  User <- struct("PrintUser", id = int[1], name = chr[1])
+  Team <- struct("PrintTeam", lead = User, members = list_of(User))
+  team <- Team(
+    lead = list(id = 1, name = "Ada"),
+    members = list(list(id = 2, name = "Bob"))
+  )
+
+  out <- capture.output(print(team))
+  expect_true(any(grepl("lead    : <PrintUser>", out, fixed = TRUE)))
+  expect_true(any(grepl("id   : 1L", out, fixed = TRUE)))
+  expect_true(any(grepl("[[1]] : <PrintUser>", out, fixed = TRUE)))
+  expect_true(any(grepl("name : \"Bob\"", out, fixed = TRUE)))
+})
+
+test_that("printing can limit nested expansion depth", {
+  User <- struct("PrintDepthUser", name = chr[1])
+  Team <- struct("PrintDepthTeam", lead = User, members = list_of(User))
+  team <- Team(
+    lead = list(name = "Ada"),
+    members = list(list(name = "Bob"))
+  )
+
+  out <- capture.output(print(team, max_level = 1))
+  expect_true(any(grepl("lead    : <PrintDepthUser>", out, fixed = TRUE)))
+  expect_true(any(grepl("members : <list of 1>", out, fixed = TRUE)))
+  expect_false(any(grepl("name : \"Ada\"", out, fixed = TRUE)))
+  expect_false(any(grepl("[[1]] : <PrintDepthUser>", out, fixed = TRUE)))
+  expect_false(any(grepl("\"Bob\"", out, fixed = TRUE)))
+
+  out <- capture.output(print(team, max_level = 2))
+  expect_true(any(grepl("name : \"Ada\"", out, fixed = TRUE)))
+  expect_true(any(grepl("[[1]] : <PrintDepthUser>", out, fixed = TRUE)))
+  expect_false(any(grepl("\"Bob\"", out, fixed = TRUE)))
+
+  out <- capture.output(print(team, max_level = 3))
+  expect_true(any(grepl("name : \"Bob\"", out, fixed = TRUE)))
+  expect_error(print(team, max_level = 0), "`max_level` must be a positive integer or Inf")
+  expect_error(print(team, max_level = 1.5), "`max_level` must be a positive integer or Inf")
 })
 
 test_that("struct(.description = ) sets the schema's top-level description", {
@@ -214,4 +288,17 @@ test_that("describe() validates field documentation", {
   expect_error(describe(User, id = "a", id = "b"), "unique")
   expect_error(describe(User, missing = "no"), "unknown field")
   expect_error(describe(int, value = "no"), "needs a struct")
+})
+
+test_that("printing a struct shows its and its fields' descriptions", {
+  A <- struct(
+    "PrintDesc",
+    .description = "A person",
+    age = desc(int[1], "Age in years"),
+    name = chr[1]
+  )
+  out <- capture.output(print(A))
+  expect_equal(out[1], "<struct> PrintDesc -- A person")
+  expect_match(out[2], "age  : int[1]  -- Age in years", fixed = TRUE)
+  expect_false(grepl("--", out[3], fixed = TRUE))
 })

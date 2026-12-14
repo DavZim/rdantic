@@ -82,11 +82,29 @@
         return(.bad(path, name, .got(if (.is_record(r)) r else x), .refine_hint(hit, r, expr, env)))
       r
     },
-    schema = function()
-      c(s$schema(), list(description = paste("satisfies", deparse1(expr)))),
+    schema = function() .add_rule_note(s$schema(), deparse1(expr)),
     scalar = isTRUE(s$scalar),
     empty = s$empty
   )
+}
+
+#' Add a rule to a schema's description, merging with earlier rule notes.
+#' A description written with `desc()` is kept as it is.
+#' @noRd
+#' @examples
+#' rdantic:::.add_rule_note(list(type = "integer"), ". > 0")
+#' rdantic:::.add_rule_note(
+#'   list(type = "integer", description = "satisfies . > 0"),
+#'   ". < 130"
+#' )
+.add_rule_note <- function(schema, rule) {
+  old <- schema$description
+  if (is.null(old)) {
+    schema$description <- paste("satisfies", rule)
+  } else if (startsWith(old, "satisfies ")) {
+    schema$description <- paste(old, "and", rule)
+  }
+  schema
 }
 
 #' Is this a struct instance or an S7 object?
@@ -257,7 +275,7 @@ Ops.type <- function(e1, e2) {
 #' @examples
 #' opt(int[1])(NULL)
 #' opt(int[1])(3)
-opt <- function(t) as_type(t) | NULL
+opt <- function(t) as_type(t, parent.frame()) | NULL
 
 #' Reject missing values
 #'
